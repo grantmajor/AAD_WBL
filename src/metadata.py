@@ -1,0 +1,101 @@
+import csv
+import html
+import re
+from datetime import date 
+from pathlib import Path
+
+QUESTION_COLS = ["survey_id", 
+                "question_id", 
+                "question_text", 
+                "export_tag", 
+                "question_type"]
+
+CHOICE_COLS = ["survey_id", 
+              "question_id", 
+              "export_tag",  
+              "choice_id", 
+              "choice_text", 
+              "text_entry"]
+
+TAG_RE = re.compile(r'<[^>]+>')
+SPACE_RE = re.compile(r'\s+')
+
+
+def get_result(survey_json):
+    return survey_json.get("result", survey_json)
+
+def get_survey_id(survey_json):
+    result = get_result(survey_json)
+    return result.get("SurveyID") or result['ProjectInfo']['SurveyID']
+
+def get_questions(survey_json):
+    result = get_result(survey_json)
+    return result['Questions']
+
+def is_text_entry(choice):
+    return str(choice.get("TextEntry", "")).lower() == "true"
+
+def clean_text(value):
+    if value is None:
+        return ""
+    text = html.unescape(str(value))
+    text = TAG_RE.sub(" ", text)
+    return SPACE_RE.sub(" ", text).strip()
+
+def extract_question_rows(survey_json):
+    survey_id = get_survey_id(survey_json)
+    questions = get_questions(survey_json)
+    rows = []
+    for qid, question in questions.items():
+        row = {
+            "survey_id": survey_id,
+            "question_id": question.get("QuestionID", qid),
+            "question_text": clean_text(question.get("QuestionText")),
+            "export_tag": question.get("DataExportTag", ""),
+            "question_type": question.get("QuestionType", "")
+        }
+        rows.append(row)
+    return rows
+
+def extract_choice_rows(survey_json):
+    survey_id = get_survey_id(survey_json)
+    questions = get_questions(survey_json)
+    rows = []
+    for qid, question in questions.items():
+        choices = question.get("Choices", {})
+        for cid, choice in choices.items():
+            row = {
+                "survey_id": survey_id,
+                "question_id": question.get("QuestionID", qid),
+                "export_tag": question.get("DataExportTag", ""),
+                "choice_id": choice.get("ChoiceID", cid),
+                "choice_text": clean_text(choice.get("Display")),
+                "text_entry": is_text_entry(choice)
+            }
+            rows.append(row)
+    return rows
+
+def write_csv(file_path, rows, cols):
+    with open(file_path, mode='w', newline='', encoding='utf-8') as file:
+        writer = csv.DictWriter(file, fieldnames=cols)
+        writer.writeheader()
+        writer.writerows(rows)
+
+
+def export_metadata(survey_json, out_dir):
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    today = date.today().isoformat()
+    survey_id = get_survey_id(survey_json)
+
+    question_rows = extract_question_rows(survey_json)
+    choice_rows = extract_choice_rows(survey_json)
+
+    question_file = out_dir / f"{survey_id}_questions_{today}.csv"
+    choice_file = out_dir / f"{survey_id}_choices_{today}.csv"
+
+    write_csv(question_file, question_rows, QUESTION_COLS)
+    write_csv(choice_file, choice_rows, CHOICE_COLS)
+
+    return question_file, choice_file
+

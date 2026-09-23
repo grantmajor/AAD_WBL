@@ -1,0 +1,13 @@
+survey_id,question_id,question_text,export_tag,question_type
+SV_5AenseI24akQLY2,QID10,Did your experience offer housing assistance?,Q6,MC
+SV_5AenseI24akQLY2,QID11,What city was your experience in?,Q8,TE
+SV_5AenseI24akQLY2,QID12,What state was your experience in?,Q9,MC
+SV_5AenseI24akQLY2,QID13,Was your experience in the United States?,Q7,MC
+SV_5AenseI24akQLY2,QID14,What country was your experience in?,Q10,MC
+SV_5AenseI24akQLY2,QID15,What barriers impacted your work-based learning experience search?,Q11,MC
+SV_5AenseI24akQLY2,QID17,Which option best describes the housing assistance you recieved?,Q13,MC
+SV_5AenseI24akQLY2,QID2,Student ID Number,Q1,TE
+SV_5AenseI24akQLY2,QID5,What is your major?,Q2,MC
+SV_5AenseI24akQLY2,QID7,"Did you participate in a work-based learning experience between August 2025 and August 2026? Work-based learning experiences are structured experiences that connect academic learning to professional settings: internships, co-ops, research, etc.",Q3,MC
+SV_5AenseI24akQLY2,QID8,Please select the type of work-based learning experience you participated in.,Q4,MC
+SV_5AenseI24akQLY2,QID9,Which option best describes the compensation you received?,Q5,MC
