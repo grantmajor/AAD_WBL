@@ -224,6 +224,8 @@ def getSurveyDefinition(surveyId):
     return response.json()
 
 
-df = getSurveyResponses(FALL_WBL_ID)
-survey_json = getSurveyDefinition(FALL_WBL_ID)
-question_file, choice_file = export_metadata(survey_json, "data/processed/qualtrics/metadata")
+
+if __name__ == "__main__":
+    df = getSurveyResponses(FALL_WBL_ID)
+    survey_json = getSurveyDefinition(FALL_WBL_ID)
+    question_file, choice_file = export_metadata(survey_json, "data/processed/qualtrics/metadata")

@@ -101,21 +101,35 @@ def cols_to_bool(df, bool_cols):
 
     for col in bool_cols:
         if col in df.columns:
-            normalized = df[col].astype(str).str.strip().lower()
+            normalized = df[col].astype(str).str.strip().str.lower()
             df[col] = normalized.map(
                 lambda value: True if value in true_values else False if value in false_values else pd.NA
             )
     return df
 
 def clean_response_data(df, date_cols, bool_cols, drop_incomplete_responses=True, drop_test_responses=False):
-    df= standardize_cols(df)
+    df = standardize_cols(df)
     df = drop_headers(df)
-    df = retain_response_cols(df)
-    df = cols_to_datetime(df, DATE_COLS)
-    df = cols_to_bool(df, BOOL_COLS)
+    df = cols_to_datetime(df, date_cols)
+    df = cols_to_bool(df, bool_cols)
     df = filter_response_rows(df, drop_incomplete_responses, drop_test_responses)
+    df = retain_response_cols(df)
 
     return df
+
+def export_clean_responses(df, survey_id, output_dir):
+    out_dir = Path(output_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    today = date.today().isoformat()
+
+    filepath = out_dir / f"{survey_id}_responses_clean_{today}.csv"
+    df.to_csv(filepath, index=False)
+
+    return filepath
+
+
+    
 
 
 
@@ -123,5 +137,4 @@ if __name__ == "__main__":
     df = pd.read_csv(r"data\raw\qualtrics\qualtrics_export.csv")
 
     df = clean_response_data(df, DATE_COLS, BOOL_COLS, True, False)
-    print(df.columns)
-    print(df.head(n=5))
+    filepath = export_clean_responses(df, "SV_5AenseI24akQLY2", output_dir='data/processed/qualtrics/responses')
