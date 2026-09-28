@@ -109,7 +109,7 @@ def export_responses(df, survey_id, output_dir, file_name):
     filepath = out_dir / f"{survey_id}_{file_name}_{timestamp}.csv"
     df.to_csv(filepath, index=False)
 
-    return 
+    return filepath
 
 def log_data_quality(df, survey_id, log_name='data_quality'):
     out_dir = Path(LOG_DATA_QUALITY_DIR)
@@ -148,6 +148,7 @@ if __name__ == "__main__":
     # parse .csv from qualtrics API
     print("Reading Data...")
     df = pd.read_csv(r"data\raw\qualtrics\qualtrics_export.csv")
+
 
     # save raw data
     filepath = export_responses(df, FALL_WBL_ID, output_dir=RAW_RESPONSE_DIR, file_name='raw_responses')

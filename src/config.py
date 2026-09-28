@@ -60,3 +60,6 @@ PROCESSED_METADATA_DIR = 'data/processed/qualtrics/metadata'
 SURVEY_HEADERS_DIR = 'data/raw/qualtrics/survey_headers'
 LOG_DATA_QUALITY_DIR = 'logs/data'
 LOG_DOWNLOAD_DIR = 'logs/qualtrics'
+LOG_PIPELINE_DIR = 'logs/pipeline'
+
+DATABASE_URL = 'postgresql+psycopg://username:password@localhost:5432/aad_data_mgmt'
