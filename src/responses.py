@@ -1,8 +1,10 @@
 import hashlib
+import json
 import re
 from datetime import date
 from pathlib import Path
 import pandas as pd
+from datetime import datetime
 
 
 # System columns, mapped from original name to snake case
@@ -18,6 +20,8 @@ SYSTEM_COLUMN_MAP = {
     "DistributionChannel": "distribution_channel",
     "UserLanguage": "user_language",
 }
+
+FALL_WBL_ID = "SV_5AenseI24akQLY2"
 
 
 # final list of desired system cols
@@ -39,7 +43,7 @@ hash_columns=None
 
 
 def drop_headers(df):
-    return df.iloc[2:].reset_index(drop=True)
+    return df.head(n=2), df.iloc[2:].reset_index(drop=True)
 
 def snake_case(name):
     s = name.replace('-', ' ').replace('(', ' ').replace(')', ' ')
@@ -109,24 +113,52 @@ def cols_to_bool(df, bool_cols):
 
 def clean_response_data(df, date_cols, bool_cols, drop_incomplete_responses=True, drop_test_responses=False):
     df = standardize_cols(df)
-    df = drop_headers(df)
+    headers, df = drop_headers(df)
     df = cols_to_datetime(df, date_cols)
     df = cols_to_bool(df, bool_cols)
     df = filter_response_rows(df, drop_incomplete_responses, drop_test_responses)
     df = retain_response_cols(df)
 
-    return df
+    return headers, df
 
-def export_clean_responses(df, survey_id, output_dir):
+def export_responses(df, survey_id, output_dir, file_name):
     out_dir = Path(output_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 
     today = date.today().isoformat()
 
-    filepath = out_dir / f"{survey_id}_responses_clean_{today}.csv"
+    filepath = out_dir / f"{survey_id}_{file_name}_{today}.csv"
     df.to_csv(filepath, index=False)
 
+    return 
+
+def log_data_quality(df, survey_id, log_name='data_quality'):
+    out_dir = Path('logs/data')
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    timestamp = datetime.now()
+    timestamp = timestamp.strftime("%Y-%m-%d_%H-%M-%S")
+    filepath = out_dir / f"{survey_id}_{log_name}_{timestamp}.json"
+
+    question_cols = [col for col in df.columns if re.match(r"^q\d+(_\d+)?(_text)?$", col)]
+
+    log_entry = {
+        "timestamp": datetime.now().isoformat(),
+        "survey": survey_id,
+        "operation": "quality check",
+        "total_rows": len(df),
+        "columns": list(df.columns),
+        "missing_values_by_column": df.isna().sum().to_dict(),
+        "duplicate_response_ids": int(df['response_id'].duplicated().sum() if 'response_id' in df.columns else None),
+        "count_finished_surveys": int(df['finished'].sum()) if 'finished' in df.columns else None,
+        "question_column_count": len(question_cols)
+    }
+
+    with open(filepath, 'w', encoding='utf-8') as file:
+        json.dump(log_entry, file, indent=4)
+
     return filepath
+
 
 
     
@@ -134,7 +166,24 @@ def export_clean_responses(df, survey_id, output_dir):
 
 
 if __name__ == "__main__":
+    # parse .csv from qualtrics API
+    print("Reading Data...")
     df = pd.read_csv(r"data\raw\qualtrics\qualtrics_export.csv")
 
-    df = clean_response_data(df, DATE_COLS, BOOL_COLS, True, False)
-    filepath = export_clean_responses(df, "SV_5AenseI24akQLY2", output_dir='data/processed/qualtrics/responses')
+    # save raw data
+    filepath = export_responses(df, FALL_WBL_ID, output_dir='data/raw/qualtrics/responses', file_name='raw_responses')
+
+    # clean raw data
+    print("Cleaning Data...")
+    headers, df = clean_response_data(df, DATE_COLS, BOOL_COLS, True, False)
+
+    # store survey headers
+    filepath = export_responses(headers, FALL_WBL_ID, output_dir='data/processed/qualtrics/responses', file_name='survey_headers')
+    
+    # save cleaned data
+    print("Saving and Cleaed Data...")
+    filepath = export_responses(df, FALL_WBL_ID, output_dir='data/processed/qualtrics/responses',file_name='clean_responses')
+    # log data quality
+    filepath = log_data_quality(df, FALL_WBL_ID)
+
+    print("Data pipeline succesfully executed.")
