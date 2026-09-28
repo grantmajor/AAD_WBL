@@ -10,6 +10,12 @@ import io
 import json
 from datetime import datetime
 import time
+from config import (
+    FALL_WBL_ID,
+    LOG_DOWNLOAD_DIR,
+    PROCESSED_METADATA_DIR
+)
+
 
 
 # load .env file to access environmental variables
@@ -33,12 +39,8 @@ if not clientId or not clientSecret or not dataCenter or not token_url or not ba
 token_url = token_url.replace("~", dataCenter)
 base_url = base_url.replace("~", dataCenter)
 
-# dict of survey ids
-FALL_WBL_ID = "SV_5AenseI24akQLY2"
 
-
-
-def getToken():
+def get_token():
     """ Retrieves OAuth2 token from Qualtrics API
 
     Function gets an OAuth2 token from the Qualtrics API using the client credentials grant type. This token expires every hour and is required for authentication prior to making any API calls.
@@ -62,7 +64,7 @@ def getToken():
     return response.json()
 
 
-def startExport(surveyId, token):
+def start_export(surveyId, token):
     """ Begins the export of survey responses from Qualtrics API
 
     Args:
@@ -93,7 +95,7 @@ def startExport(surveyId, token):
     return response.json()['result']['progressId']
 
 
-def getExportProgress(surveyId, progressId, token):
+def get_export_progress(surveyId, progressId, token):
     """ Checks the progress of the export of survey responses from Qualtrics API
 
     Upon completion of the export, the response will contain a fileId that can be used to download the exported file.
@@ -125,7 +127,7 @@ def getExportProgress(surveyId, progressId, token):
     return response.json()['result']
 
 
-def getExportFile(surveyId, fileId, token):
+def get_export_file(surveyId, fileId, token):
     """ Downloads the exported survey responses file from Qualtrics API
 
     Args:
@@ -150,7 +152,7 @@ def getExportFile(surveyId, fileId, token):
     return response.content
 
 
-def getSurveyResponses(surveyId):
+def get_survey_responses(surveyId):
     """ Retrieves .csv containing survey responses from Qualtrics API
 
     Args:
@@ -160,25 +162,24 @@ def getSurveyResponses(surveyId):
         pd.DataFrame: A pandas DataFrame containing the survey responses, with each row representing a response and each column representing a question or metadata field.
     
     """
-    token = getToken()
-    progressId = startExport(surveyId, token)
-    percent = getExportProgress(surveyId, progressId, token)
+    token = get_token()
+    progressId = start_export(surveyId, token)
+    percent = get_export_progress(surveyId, progressId, token)
 
     # wait for export to complete, update every 5s with progress
     while(percent['percentComplete'] < 100):
         time.sleep(5)
-        percent = getExportProgress(surveyId, progressId, token)
+        percent = get_export_progress(surveyId, progressId, token)
         print(f"Export progress: {percent['percentComplete']}%")
 
     # get fileID after the export finishes
-    fileId = getExportProgress(surveyId, progressId, token)['fileId']
+    fileId = get_export_progress(surveyId, progressId, token)['fileId']
 
     # use fileID to retrieve export file
-    content = getExportFile(surveyId, fileId, token)
+    content = get_export_file(surveyId, fileId, token)
 
     # unzip file, read csv into pandas dataframe
     with zipfile.ZipFile(io.BytesIO(content)) as z:
-        print("Files in ZIP:", z.namelist())
         csv_filename = z.namelist()[0]
         df = pd.read_csv(z.open(csv_filename))
 
@@ -191,14 +192,16 @@ def getSurveyResponses(surveyId):
     }
 
     # write log to .json
-    with open("logs/qualtrics_download_log.json", "a") as log_file:
+    timestamp = datetime.now()
+    timestamp = timestamp.strftime("%Y-%m-%d_%H-%M-%S")
+    with open(f"{LOG_DOWNLOAD_DIR}/qualtrics_download_log_{timestamp}.json", "a") as log_file:
         log_file.write(json.dumps(log_entry) + "\n")
 
     # return df with qualtrics data
     return df
 
 
-def getSurveyDefinition(surveyId):
+def get_survey_definition(surveyId):
     """ Retrieves survey definition from Qualtrics API
 
     Args:
@@ -208,7 +211,7 @@ def getSurveyDefinition(surveyId):
         dict: A dictionary containing the survey definition, including questions, choices, and other metadata.
     """
 
-    token = getToken() 
+    token = get_token() 
 
     url = f"{base_url}/survey-definitions/{surveyId}"
 
@@ -226,6 +229,6 @@ def getSurveyDefinition(surveyId):
 
 
 if __name__ == "__main__":
-    df = getSurveyResponses(FALL_WBL_ID)
-    survey_json = getSurveyDefinition(FALL_WBL_ID)
-    question_file, choice_file = export_metadata(survey_json, "data/processed/qualtrics/metadata")
+    df = get_survey_responses(FALL_WBL_ID)
+    survey_json = get_survey_definition(FALL_WBL_ID)
+    question_file, choice_file = export_metadata(survey_json, PROCESSED_METADATA_DIR)

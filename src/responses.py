@@ -5,42 +5,20 @@ from datetime import date
 from pathlib import Path
 import pandas as pd
 from datetime import datetime
-
+from config import(
+    FINAL_SYS_COLS,
+    FALL_WBL_ID,
+    DATE_COLS,
+    BOOL_COLS,
+    LOG_DATA_QUALITY_DIR,
+    RAW_RESPONSE_DIR,
+    PROCESSED_RESPONSE_DIR,
+    SURVEY_HEADERS_DIR
+)
 
 # System columns, mapped from original name to snake case
-SYSTEM_COLUMN_MAP = {
-    "StartDate": "start_date",
-    "EndDate": "end_date",
-    "Status": "status",
-    "Progress": "progress",
-    "Duration (in seconds)": "duration_in_seconds",
-    "Finished": "finished",
-    "RecordedDate": "recorded_date",
-    "ResponseId": "response_id",
-    "DistributionChannel": "distribution_channel",
-    "UserLanguage": "user_language",
-}
-
-FALL_WBL_ID = "SV_5AenseI24akQLY2"
-
 
 # final list of desired system cols
-FINAL_SYS_COLS = ["duration_in_seconds",
-                  "finished",
-                  "recorded_date",
-                  "response_id",
-                  "distribution_channel"]
-
-DATE_COLS = ["start_date",
-             "end_date",
-             "recorded_date"]
-
-BOOL_COLS = ["finished"]
-
-drop_test_responses=False
-keep_incomplete=False
-hash_columns=None
-
 
 def drop_headers(df):
     return df.head(n=2), df.iloc[2:].reset_index(drop=True)
@@ -125,15 +103,16 @@ def export_responses(df, survey_id, output_dir, file_name):
     out_dir = Path(output_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    today = date.today().isoformat()
+    timestamp = datetime.now()
+    timestamp = timestamp.strftime("%Y-%m-%d_%H-%M-%S")
 
-    filepath = out_dir / f"{survey_id}_{file_name}_{today}.csv"
+    filepath = out_dir / f"{survey_id}_{file_name}_{timestamp}.csv"
     df.to_csv(filepath, index=False)
 
     return 
 
 def log_data_quality(df, survey_id, log_name='data_quality'):
-    out_dir = Path('logs/data')
+    out_dir = Path(LOG_DATA_QUALITY_DIR)
     out_dir.mkdir(parents=True, exist_ok=True)
 
     timestamp = datetime.now()
@@ -171,18 +150,18 @@ if __name__ == "__main__":
     df = pd.read_csv(r"data\raw\qualtrics\qualtrics_export.csv")
 
     # save raw data
-    filepath = export_responses(df, FALL_WBL_ID, output_dir='data/raw/qualtrics/responses', file_name='raw_responses')
+    filepath = export_responses(df, FALL_WBL_ID, output_dir=RAW_RESPONSE_DIR, file_name='raw_responses')
 
     # clean raw data
     print("Cleaning Data...")
     headers, df = clean_response_data(df, DATE_COLS, BOOL_COLS, True, False)
 
     # store survey headers
-    filepath = export_responses(headers, FALL_WBL_ID, output_dir='data/processed/qualtrics/responses', file_name='survey_headers')
+    filepath = export_responses(headers, FALL_WBL_ID, output_dir=SURVEY_HEADERS_DIR, file_name='survey_headers')
     
     # save cleaned data
-    print("Saving and Cleaed Data...")
-    filepath = export_responses(df, FALL_WBL_ID, output_dir='data/processed/qualtrics/responses',file_name='clean_responses')
+    print("Saving Cleaned Data...")
+    filepath = export_responses(df, FALL_WBL_ID, output_dir=PROCESSED_RESPONSE_DIR,file_name='clean_responses')
     # log data quality
     filepath = log_data_quality(df, FALL_WBL_ID)
 

@@ -1,21 +1,16 @@
 import csv
 import html
 import re
-from datetime import date 
+from datetime import datetime
 from pathlib import Path
+import json
+from config import (
+    QUESTION_COLS,
+    CHOICE_COLS,
+    RAW_METADATA_DIR,
+    PROCESSED_METADATA_DIR
+)
 
-QUESTION_COLS = ["survey_id", 
-                "question_id", 
-                "question_text", 
-                "export_tag", 
-                "question_type"]
-
-CHOICE_COLS = ["survey_id", 
-              "question_id", 
-              "export_tag",  
-              "choice_id", 
-              "choice_text", 
-              "text_entry"]
 
 TAG_RE = re.compile(r'<[^>]+>')
 SPACE_RE = re.compile(r'\s+')
@@ -81,19 +76,29 @@ def write_csv(file_path, rows, cols):
         writer.writeheader()
         writer.writerows(rows)
 
+def export_metadata(survey_json, raw_out_dir=RAW_METADATA_DIR, clean_out_dir=PROCESSED_METADATA_DIR):
 
-def export_metadata(survey_json, out_dir):
-    out_dir = Path(out_dir)
-    out_dir.mkdir(parents=True, exist_ok=True)
-    today = date.today().isoformat()
+    timestamp = datetime.now()
+    timestamp = timestamp.strftime("%Y-%m-%d_%H-%M-%S")
+
+    raw_out_dir = Path(raw_out_dir)
+    raw_out_dir.mkdir(parents=True, exist_ok=True)
+    
+    clean_out_dir = Path(clean_out_dir)
+    clean_out_dir.mkdir(parents=True, exist_ok=True)
     survey_id = get_survey_id(survey_json)
 
     question_rows = extract_question_rows(survey_json)
     choice_rows = extract_choice_rows(survey_json)
 
-    question_file = out_dir / f"{survey_id}_questions_{today}.csv"
-    choice_file = out_dir / f"{survey_id}_choices_{today}.csv"
+    raw_file = raw_out_dir / f"{survey_id}_raw_{timestamp}.json"
+    question_file = clean_out_dir / f"{survey_id}_questions_{timestamp}.csv"
+    choice_file = clean_out_dir / f"{survey_id}_choices_{timestamp}.csv"
 
+
+
+    with open(raw_file, 'w', encoding='utf-8') as file:
+        json.dump(survey_json, file, indent=4)
     write_csv(question_file, question_rows, QUESTION_COLS)
     write_csv(choice_file, choice_rows, CHOICE_COLS)
 
