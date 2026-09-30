@@ -195,7 +195,7 @@ def insert_responses(conn, survey_id, responses, run_id) -> int:
 
     return len(response_rows)
 
-def insert_qualitY_log(conn, survey_id: str, run_id: str, path: str | None) -> None:
+def insert_quality_log(conn, survey_id: str, run_id: str, path: str | None) -> None:
     if not path:
         return
 
@@ -251,7 +251,7 @@ def ingest(survey_id: str, responses_path: str, questions_path: str, choices_pat
 
         insert_metadata(conn, questions, choices)
         count = insert_responses(conn, survey_id, responses, str(run_id))
-        insert_qualitY_log(conn, survey_id, str(run_id), quality_log_path)
+        insert_quality_log(conn, survey_id, str(run_id), quality_log_path)
 
         conn.execute(
             text("""

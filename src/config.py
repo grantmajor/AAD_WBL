@@ -1,4 +1,21 @@
-# Constant variables for use in program
+import os
+from pathlib import Path
+from dotenv import load_dotenv
+
+
+ENV_PATH = Path(__file__).resolve().parents[1] / ".env"
+load_dotenv(ENV_PATH)
+
+POSTGRES_HOST = os.getenv("POSTGRES_HOST", "localhost")
+POSTGRES_PORT = os.getenv("POSTGRES_PORT", "5432")
+POSTGRES_DB = os.getenv("POSTGRES_DB")
+POSTGRES_USER = os.getenv("POSTGRES_USER")
+POSTGRES_PASSWORD = os.getenv("POSTGRES_PASSWORD")
+
+DATABASE_URL = (
+    f"postgresql+psycopg://{POSTGRES_USER}:{POSTGRES_PASSWORD}"
+    f"@{POSTGRES_HOST}:{POSTGRES_PORT}/{POSTGRES_DB}"
+)
 
 # Qualtrics Survey ID for Fall WBL survey
 FALL_WBL_ID = "SV_5AenseI24akQLY2"
@@ -61,5 +78,3 @@ SURVEY_HEADERS_DIR = 'data/raw/qualtrics/survey_headers'
 LOG_DATA_QUALITY_DIR = 'logs/data'
 LOG_DOWNLOAD_DIR = 'logs/qualtrics'
 LOG_PIPELINE_DIR = 'logs/pipeline'
-
-DATABASE_URL = 'postgresql+psycopg://username:password@localhost:5432/aad_data_mgmt'
