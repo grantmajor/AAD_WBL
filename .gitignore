@@ -3,3 +3,5 @@
 data/
 notebooks/
 logs/
+docker-compose.yml
+src/__pycache__/

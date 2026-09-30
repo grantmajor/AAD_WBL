@@ -1,6 +1,7 @@
 from qualtrics import get_survey_responses, get_survey_definition
 from metadata import export_metadata
 from responses import clean_response_data, export_responses, log_data_quality
+from postgres_loader import ingest
 from datetime import datetime
 import argparse
 import json
@@ -36,7 +37,7 @@ def run_pipeline(survey_id: str) -> None:
     if SHOW_STATUS:print("Saved raw data...")
 
 
-    export_metadata(survey_metadata)
+    question_path, choice_path = export_metadata(survey_metadata)
     if SHOW_STATUS: print("Exported survey metadata...")
 
 
@@ -88,13 +89,24 @@ def run_pipeline(survey_id: str) -> None:
     with open(pipeline_log_dir, 'w', encoding='utf-8') as file:
         json.dump(log_entry, file, indent=4)
 
+    paths = {
+        'raw': str(raw_path),
+        'headers': str(header_path),
+        'responses': str(clean_path),
+        'questions': str(question_path),
+        'choices': str(choice_path),
+        'quality_log': str(log_path)
+    }
+
+    return paths
+
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Download and process Qualtrics survey data.")
-    parser.add_argument('--survey_id', required=True, help="Qualtrics survey ID, such as SV_5aenseI24akQLY2")
+    parser.add_argument('--survey-id', required=True, help="Qualtrics survey ID, such as SV_5aenseI24akQLY2")
     args = parser.parse_args()
+    paths = run_pipeline(args.survey_id)
 
-    run_pipeline(args.survey_id)
-
+    
 if __name__ == '__main__':
     main()

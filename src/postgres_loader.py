@@ -48,6 +48,25 @@ def load_csv(path: str | Path) -> pd.DataFrame:
         keep_default_na=True,
     )
 
+def validate_inputs(responses: pd.DataFrame, questions: pd.DataFrame, choices: pd.DataFrame) -> None:
+    required_response_cols = {'reponse_id',
+                              'recorded_date',
+                              'finished'}
+
+    missing = required_response_cols = set(responses.columns)
+
+    if missing:
+        raise ValueError(f"Responses file is missing columns: {sorted(missing)}")
+
+    if questions.empty:
+        raise ValueError("Questions file is empty")
+
+    if choices.empty:
+        print("WARNING: choices file is empty")
+        
+    if responses['response_id'].isna().any():
+        raise ValueError("Responses File contains missing response IDs.")
+
 def upsert_survey(conn, survey_id: str, survey_name: str | None = None,) -> None:
     conn.execute(
         text("""
@@ -227,6 +246,9 @@ def ingest(survey_id: str, responses_path: str, questions_path: str, choices_pat
     responses = load_csv(responses_path)
     questions = load_csv(questions_path)
     choices = load_csv(choices_path)
+    validate_inputs(responses, questions, choices)
+
+
     engine = create_engine(DATABASE_URL, connect_args={'connect_timeout': 5})
 
     with engine.begin() as conn:
@@ -271,7 +293,7 @@ def main() -> None:
     parser.add_argument('--responses', required=True)
     parser.add_argument('--questions', required=True)
     parser.add_argument('--choices', required=True)
-    parser.add_argument('--quality_log')
+    parser.add_argument('--quality-log')
     args = parser.parse_args()
 
     ingest(
