@@ -6,17 +6,12 @@ from pathlib import Path
 from typing import Any
 import pandas as pd
 from sqlalchemy import create_engine, text
-from config import DATABASE_URL, FINAL_SYS_COLS
+from config import DATABASE_URL, FINAL_SYS_COLS, QUESTION_RE
 
 
 # USAGE: In the terminal run this cmd: 
 # python src/postgres_loader.py --survey-id <survey_id> --responses "<path to processed response .csv>" --questions "<path to proecssed metadata - questions .csv> --choices "<path to processed metadata - choices>" --quality_log "<path to data quality log .json>"
 
-# used to identify question columns from .csv files
-QUESTION_RE = re.compile(
-    r"^q\d+(?:_\d+)?(?:_text)?$",
-    re.IGNORECASE,
-)
 
 
 def nullable(value: Any) -> Any:
@@ -49,14 +44,17 @@ def load_csv(path: str | Path) -> pd.DataFrame:
     )
 
 def validate_inputs(responses: pd.DataFrame, questions: pd.DataFrame, choices: pd.DataFrame) -> None:
-    required_response_cols = {'reponse_id',
+    required_response_cols = {'response_id',
                               'recorded_date',
                               'finished'}
 
-    missing = required_response_cols = set(responses.columns)
+    missing = required_response_cols - set(responses.columns)
 
     if missing:
         raise ValueError(f"Responses file is missing columns: {sorted(missing)}")
+
+    if responses.empty:
+        raise ValueError("Responses file is empty")
 
     if questions.empty:
         raise ValueError("Questions file is empty")
@@ -66,6 +64,16 @@ def validate_inputs(responses: pd.DataFrame, questions: pd.DataFrame, choices: p
         
     if responses['response_id'].isna().any():
         raise ValueError("Responses File contains missing response IDs.")
+
+    duplicate_ids = responses.loc[
+        responses['response_id'].duplicated(keep=False),
+        'response_id'
+    ].astype(str).unique().tolist()
+
+    if duplicate_ids:
+        preview = duplicate_ids[:10]
+        suffix = '...' if len(duplicate_ids) > 10 else ''
+        raise ValueError(f"Responses file contains duplicate response IDs: {preview}{suffix}")
 
 def upsert_survey(conn, survey_id: str, survey_name: str | None = None,) -> None:
     conn.execute(
@@ -97,7 +105,7 @@ def insert_metadata(conn, questions, choices) -> None:
                 DO UPDATE SET
                     export_tag = EXCLUDED.export_tag,
                     question_text = EXCLUDED.question_text,
-                    question_type = EXCLUDED.questioN_type
+                    question_type = EXCLUDED.question_type
             """),
             {key: nullable(value) for key , value in row.items()},
         )
@@ -133,46 +141,59 @@ def insert_responses(conn, survey_id, responses, run_id) -> int:
 
     response_rows = []
     answer_rows = []
+    response_ids = set()
 
     for record in responses.to_dict("records"):
         response_id = nullable(record.get("response_id"))
-
-        if not response_id:
+        if response_id is None:
             continue
+        response_id = str(response_id)
+        response_ids.add(response_id)
 
         recorded = nullable(record.get('recorded_date'))
-
         if recorded is not None:
             recorded = pd.to_datetime(recorded, errors='coerce')
             recorded = None if pd.isna(recorded) else recorded.to_pydatetime()
 
-            duration = nullable(record.get('duration_in_seconds'))
-            try: 
-                duration = (int(float(duration)) if duration is not None else None)
-            except(TypeError, ValueError):
-                duration = None
+        duration = nullable(record.get('duration_in_seconds'))
+        try: 
+            duration = (int(float(duration)) if duration is not None else None)
+        except(TypeError, ValueError):
+            duration = None
 
-            response_id = str(response_id)
-            response_rows.append({
-                'survey_id': survey_id,
-                'response_id': str(response_id),
-                'recorded_date': recorded,
-                'finished': parse_bool(record.get('finished')),
-                'duration_in_seconds': duration,
-                'distribution_channel': nullable(record.get('distribution_channel')),
-                'run_id': run_id
-            })
+        response_rows.append({
+            'survey_id': survey_id,
+            'response_id': str(response_id),
+            'recorded_date': recorded,
+            'finished': parse_bool(record.get('finished')),
+            'duration_in_seconds': duration,
+            'distribution_channel': nullable(record.get('distribution_channel')),
+            'run_id': run_id
+        })
 
-            for export_tag, answer in record.items():
-                if export_tag not in FINAL_SYS_COLS and QUESTION_RE.match(str(export_tag)):
-                    answer = nullable(answer)
-                    if answer is not None:
-                        answer_rows.append({
-                            'survey_id': survey_id,
-                            'response_id': str(response_id),
-                            'export_tag': str(export_tag),
-                            'answer_value': str(answer),
-                        })
+        for export_tag, answer in record.items():
+            if export_tag in FINAL_SYS_COLS or not QUESTION_RE.match(str(export_tag)):
+                    continue
+            
+            answer = nullable(answer)
+            if answer is not None:
+                answer_rows.append({
+                    'survey_id': survey_id,
+                    'response_id': str(response_id),
+                    'export_tag': str(export_tag),
+                    'answer_value': str(answer),
+                })
+
+    if response_ids:
+        conn.execute(
+            text("""
+            DELETE FROM survey_answers
+            WHERE survey_id = :survey_id
+            AND response_id = ANY(:response_ids)
+            """),
+            {"survey_id": survey_id, "response_ids": list(response_ids)},
+        )
+        
     if response_rows:
         conn.execute(
         text("""
@@ -193,7 +214,8 @@ def insert_responses(conn, survey_id, responses, run_id) -> int:
                 run_id = EXCLUDED.run_id
             """),
             response_rows,
-            )
+        )
+
     if answer_rows:
         conn.execute(
         text("""
@@ -209,7 +231,7 @@ def insert_responses(conn, survey_id, responses, run_id) -> int:
                 answer_value = EXCLUDED.answer_value,
                 loaded_at = NOW()
             """),
-        answer_rows,
+            answer_rows,
         )
 
     return len(response_rows)

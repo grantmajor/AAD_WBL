@@ -13,6 +13,7 @@ from config import(
     BOOL_COLS,
     SURVEY_HEADERS_DIR,
     PROCESSED_RESPONSE_DIR,
+    PROCESSED_METADATA_DIR,
     RAW_RESPONSE_DIR,
     LOG_PIPELINE_DIR
 )
@@ -22,7 +23,7 @@ SHOW_STATUS = False
 
 
 
-def run_pipeline(survey_id: str) -> None:
+def run_pipeline(survey_id: str) -> dict[str, str]:
     print("Starting data pipeline...")
     start_time = datetime.now().isoformat()
     raw_df = get_survey_responses(survey_id)
@@ -37,7 +38,7 @@ def run_pipeline(survey_id: str) -> None:
     if SHOW_STATUS:print("Saved raw data...")
 
 
-    question_path, choice_path = export_metadata(survey_metadata)
+    question_path, choice_path = export_metadata(survey_metadata, clean_out_dir=PROCESSED_METADATA_DIR)
     if SHOW_STATUS: print("Exported survey metadata...")
 
 
@@ -98,7 +99,12 @@ def run_pipeline(survey_id: str) -> None:
         'quality_log': str(log_path)
     }
 
-    return paths
+    return {
+        "responses": str(clean_path),
+        "questions": str(question_path),
+        "choices": str(choice_path),
+        "quality_log": str(log_path)
+    }
 
 
 def main() -> None:

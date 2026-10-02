@@ -1,6 +1,8 @@
 import os
 from pathlib import Path
 from dotenv import load_dotenv
+import re
+from sqlalchemy import URL
 
 
 ENV_PATH = Path(__file__).resolve().parents[1] / ".env"
@@ -12,10 +14,13 @@ POSTGRES_DB = os.getenv("POSTGRES_DB")
 POSTGRES_USER = os.getenv("POSTGRES_USER")
 POSTGRES_PASSWORD = os.getenv("POSTGRES_PASSWORD")
 
-DATABASE_URL = (
-    f"postgresql+psycopg://{POSTGRES_USER}:{POSTGRES_PASSWORD}"
-    f"@{POSTGRES_HOST}:{POSTGRES_PORT}/{POSTGRES_DB}"
-)
+DATABASE_URL = URL.create(
+    drivername="postgresql+psycopg",
+    username=POSTGRES_USER,
+    password=POSTGRES_PASSWORD,
+    host=POSTGRES_HOST,
+    port=int(POSTGRES_PORT),
+    database=POSTGRES_DB)
 
 # Qualtrics Survey ID for Fall WBL survey
 FALL_WBL_ID = "SV_5AenseI24akQLY2"
@@ -69,6 +74,10 @@ CHOICE_COLS = ["survey_id",
               "choice_text", 
               "text_entry"]
 
+QUESTION_RE = re.compile(
+    r"^(?:q|qid)\d+(?:_\d+)?(?:_text)?$",
+    re.IGNORECASE,
+)
 # file paths for logs, csvs
 RAW_RESPONSE_DIR = 'data/raw/qualtrics/responses'
 RAW_METADATA_DIR = 'data/raw/qualtrics/metadata'

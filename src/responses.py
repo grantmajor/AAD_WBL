@@ -13,7 +13,8 @@ from config import(
     LOG_DATA_QUALITY_DIR,
     RAW_RESPONSE_DIR,
     PROCESSED_RESPONSE_DIR,
-    SURVEY_HEADERS_DIR
+    SURVEY_HEADERS_DIR,
+    QUESTION_RE
 )
 
 # System columns, mapped from original name to snake case
@@ -71,7 +72,7 @@ def filter_response_rows(df, drop_incomplete_responses, drop_test_responses):
 def retain_response_cols(df):
     sys_keep_cols = [col for col in FINAL_SYS_COLS if col in df.columns]
     question_cols = [col for col in df.columns 
-                     if re.match(r"^q\d+(_\d+)?(_text)?$", col)]
+                     if QUESTION_RE.match(col)]
     keep_cols = sys_keep_cols + question_cols
     return df[keep_cols]
 
@@ -119,7 +120,7 @@ def log_data_quality(df, survey_id, log_name='data_quality'):
     timestamp = timestamp.strftime("%Y-%m-%d_%H-%M-%S")
     filepath = out_dir / f"{survey_id}_{log_name}_{timestamp}.json"
 
-    question_cols = [col for col in df.columns if re.match(r"^q\d+(_\d+)?(_text)?$", col)]
+    question_cols = [col for col in df.columns if QUESTION_RE.match(col)]
 
     log_entry = {
         "timestamp": datetime.now().isoformat(),

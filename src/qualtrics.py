@@ -3,6 +3,7 @@ import requests
 from oauthlib.oauth2 import BackendApplicationClient
 from requests_oauthlib import OAuth2Session
 from dotenv import load_dotenv
+from pathlib import Path
 import pandas as pd
 import zipfile 
 from metadata import export_metadata
@@ -38,6 +39,7 @@ if not clientId or not clientSecret or not dataCenter or not token_url or not ba
 # replace the ~ in the token_url and base_url with the actual data center value
 token_url = token_url.replace("~", dataCenter)
 base_url = base_url.replace("~", dataCenter)
+base_url = base_url.rstrip("/") + "/"  # Ensure base_url ends with a single slash
 
 
 def get_token():
@@ -149,6 +151,8 @@ def get_export_file(surveyId, fileId, token):
     response = requests.get(url,
                             headers=headers)
 
+
+    response.raise_for_status()
     return response.content
 
 
@@ -166,11 +170,29 @@ def get_survey_responses(surveyId):
     progressId = start_export(surveyId, token)
     percent = get_export_progress(surveyId, progressId, token)
 
-    # wait for export to complete, update every 5s with progress
-    while(percent['percentComplete'] < 100):
+    progress = get_export_progress(surveyId, progressId, token)
+    deadline = time.monotonic() + 900
+
+    while True:
+        status = str(progress.get("status", "")).lower()
+        percent_complete = float(progress.get("percentComplete", 0))
+
+        if status in {'failed', 'error'}:
+            raise RuntimeError(f"Qualtrics export failed for {surveyId}: {progress}")
+
+        if percent_complete >= 100 or status in {'complete', 'completed'}:
+            fileId = progress.get("fileId")
+            if not fileId:
+                raise RuntimeError(f"Export completed without a fileId: {progress}")
+            print("Export completed successfully.")
+            break
+
+        if time.monotonic() >= deadline:
+            raise TimeoutError(f"Export for survey {surveyId} did not complete within 15 minutes.")
+
+        print(f"Export progress: {percent_complete}%")
         time.sleep(5)
-        percent = get_export_progress(surveyId, progressId, token)
-        print(f"Export progress: {percent['percentComplete']}%")
+        progress = get_export_progress(surveyId, progressId, token)
 
     # get fileID after the export finishes
     fileId = get_export_progress(surveyId, progressId, token)['fileId']
@@ -186,7 +208,7 @@ def get_survey_responses(surveyId):
     # log download operation with timestamp, survey ID, and response count
     log_entry = {
         "timestamp": datetime.now().isoformat(),
-        "survey": FALL_WBL_ID,
+        "survey": surveyId,
         "operation": "download",
         "response_count": len(df)
     }
@@ -194,6 +216,7 @@ def get_survey_responses(surveyId):
     # write log to .json
     timestamp = datetime.now()
     timestamp = timestamp.strftime("%Y-%m-%d_%H-%M-%S")
+    Path(LOG_DOWNLOAD_DIR).mkdir(parents=True, exist_ok=True)
     with open(f"{LOG_DOWNLOAD_DIR}/qualtrics_download_log_{timestamp}.json", "a") as log_file:
         log_file.write(json.dumps(log_entry) + "\n")
 
@@ -213,7 +236,7 @@ def get_survey_definition(surveyId):
 
     token = get_token() 
 
-    url = f"{base_url}/survey-definitions/{surveyId}"
+    url = f"{base_url}survey-definitions/{surveyId}"
 
     headers = {
         "Authorization": f"Bearer {token['access_token']}"

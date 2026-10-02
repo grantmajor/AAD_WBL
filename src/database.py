@@ -10,7 +10,7 @@ def test_connection():
     with engine.connect() as conn:
         return conn.execute(text("SELECT 1")).scalar()
 
-def intialize_schema():
+def initialize_schema():
     engine = get_engine()
     with engine.begin() as conn:
         conn.execute(text("CREATE EXTENSION IF NOT EXISTS pgcrypto;"))
@@ -158,5 +158,5 @@ def intialize_schema():
 
 if __name__ == '__main__':
     print(f"Connection test returned: {test_connection()}")
-    intialize_schema()
+    initialize_schema()
     print("Database schema initialized successfully.")
