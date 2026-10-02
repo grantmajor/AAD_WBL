@@ -25,6 +25,8 @@ DATABASE_URL = URL.create(
 # Qualtrics Survey ID for Fall WBL survey
 FALL_WBL_ID = "SV_5AenseI24akQLY2"
 
+QUALTRICS_REQUEST_TIMEOUT = 30 # 30 second timeout for Qualtrics API requests
+
 # True = drop incomplete survey responses during data cleaning
 DROP_INCOMPLETE_RESPONSES = True
 

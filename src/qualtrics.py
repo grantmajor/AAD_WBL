@@ -14,7 +14,8 @@ import time
 from config import (
     FALL_WBL_ID,
     LOG_DOWNLOAD_DIR,
-    PROCESSED_METADATA_DIR
+    PROCESSED_METADATA_DIR,
+    QUALTRICS_REQUEST_TIMEOUT
 )
 
 
@@ -58,7 +59,8 @@ def get_token():
     response = requests.post(
         token_url,
         auth=(clientId, clientSecret),
-        data=data
+        data=data,
+        timeout=QUALTRICS_REQUEST_TIMEOUT
     )
 
     response.raise_for_status()
@@ -90,7 +92,8 @@ def start_export(surveyId, token):
 
     response = requests.post(url,
                              headers=headers,
-                             json=data)
+                             json=data,
+                             timeout=QUALTRICS_REQUEST_TIMEOUT)
 
     response.raise_for_status()
 
@@ -123,7 +126,8 @@ def get_export_progress(surveyId, progressId, token):
     }
 
     response = requests.get(url, 
-                            headers=headers)
+                            headers=headers,
+                            timeout=QUALTRICS_REQUEST_TIMEOUT)
     response.raise_for_status()
 
     return response.json()['result']
@@ -149,7 +153,8 @@ def get_export_file(surveyId, fileId, token):
     }
 
     response = requests.get(url,
-                            headers=headers)
+                            headers=headers,
+                            timeout=QUALTRICS_REQUEST_TIMEOUT)
 
 
     response.raise_for_status()
@@ -168,8 +173,6 @@ def get_survey_responses(surveyId):
     """
     token = get_token()
     progressId = start_export(surveyId, token)
-    percent = get_export_progress(surveyId, progressId, token)
-
     progress = get_export_progress(surveyId, progressId, token)
     deadline = time.monotonic() + 900
 
@@ -191,19 +194,21 @@ def get_survey_responses(surveyId):
             raise TimeoutError(f"Export for survey {surveyId} did not complete within 15 minutes.")
 
         print(f"Export progress: {percent_complete}%")
-        time.sleep(5)
+        time.sleep(3)
         progress = get_export_progress(surveyId, progressId, token)
-
-    # get fileID after the export finishes
-    fileId = get_export_progress(surveyId, progressId, token)['fileId']
 
     # use fileID to retrieve export file
     content = get_export_file(surveyId, fileId, token)
 
     # unzip file, read csv into pandas dataframe
     with zipfile.ZipFile(io.BytesIO(content)) as z:
-        csv_filename = z.namelist()[0]
-        df = pd.read_csv(z.open(csv_filename))
+        csv_files = [f for f in z.namelist()
+                     if not f.endswith('/') 
+                     and f.lower().endswith('.csv')]
+        if len(csv_files) != 1:
+            raise RuntimeError(f"Expected exactly one CSV in Qualtrics export; found {len(csv_files)}: {csv_files}")
+        with z.open(csv_files[0]) as csv_file:
+            df = pd.read_csv(csv_file)
 
     # log download operation with timestamp, survey ID, and response count
     log_entry = {
@@ -243,7 +248,8 @@ def get_survey_definition(surveyId):
     }
 
     response = requests.get(url,
-                             headers=headers)
+                             headers=headers,
+                             timeout=QUALTRICS_REQUEST_TIMEOUT)
     
     response.raise_for_status()
 

@@ -1,4 +1,3 @@
-import hashlib
 import json
 import re
 from datetime import date
@@ -17,12 +16,46 @@ from config import(
     QUESTION_RE
 )
 
-# System columns, mapped from original name to snake case
-
-# final list of desired system cols
 
 def drop_headers(df):
-    return df.head(n=2), df.iloc[2:].reset_index(drop=True)
+    if df.empty:
+        raise ValueError("Qualtrics response file contains no rows.")
+
+    expected_labels = {
+        "response_id": "response_id",
+        "status": "status",
+        "finished": "finished",
+        "recorded_date": "recorded_date",
+    }
+
+    first_row = df.iloc[0]
+    matches = 0
+
+    for column, expected in expected_labels.items():
+        if column not in df.columns:
+            continue
+
+        value = str(first_row[column]).strip().lower()
+        value = re.sub(r"[^a-z0-9]+", "_", value).strip("_")
+
+        if value == expected:
+            matches += 1
+
+    if matches < 2:
+        raise ValueError(
+            "The first row does not appear to be Qualtrics' descriptive "
+            f"header row; found {matches} recognized labels."
+        )
+
+    headers = df.iloc[[0]].copy()
+    responses = df.iloc[1:].reset_index(drop=True)
+
+    if responses.empty:
+        raise ValueError(
+            "Qualtrics export contains a header row but no response rows."
+        )
+
+    return headers, responses
 
 def snake_case(name):
     s = name.replace('-', ' ').replace('(', ' ').replace(')', ' ')
@@ -46,7 +79,9 @@ def standardize_cols(df):
 def cols_to_datetime(df, date_cols):
     for col in date_cols:
        if col in df.columns:
-           df[col] = pd.to_datetime(df[col], errors="coerce")
+           df[col] = pd.to_datetime(df[col], 
+                                    format='mixed',
+                                    errors='coerce')
     return df
 
 def filter_response_rows(df, drop_incomplete_responses, drop_test_responses):

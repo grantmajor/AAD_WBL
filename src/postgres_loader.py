@@ -93,8 +93,14 @@ def upsert_survey(conn, survey_id: str, survey_name: str | None = None,) -> None
         },
     )
 
-def insert_metadata(conn, questions, choices) -> None:
+def insert_metadata(conn, survey_id: str, questions: pd.DataFrame, choices: pd.DataFrame) -> None:
     for row in questions.to_dict("records"):
+        params = {
+            key: nullable(value)
+            for key, value in row.items()
+        }
+        params['survey_id'] = survey_id
+    
         conn.execute(
             text("""
                 INSERT INTO survey_questions
@@ -107,7 +113,7 @@ def insert_metadata(conn, questions, choices) -> None:
                     question_text = EXCLUDED.question_text,
                     question_type = EXCLUDED.question_type
             """),
-            {key: nullable(value) for key , value in row.items()},
+            params,
         )
 
     for row in choices.to_dict("records"):
@@ -116,9 +122,8 @@ def insert_metadata(conn, questions, choices) -> None:
             for key, value in row.items()
         }
 
-        params['text_entry'] = parse_bool(
-            params.get('text_entry')
-        )
+        params['survey_id'] = survey_id
+        params['text_entry'] = parse_bool(params.get('text_entry'))
 
         conn.execute(
             text("""
@@ -187,9 +192,20 @@ def insert_responses(conn, survey_id, responses, run_id) -> int:
     if response_ids:
         conn.execute(
             text("""
+                DELETE FROM survey_responses
+                WHERE survey_id = :survey_id
+                AND NOT (response_id = ANY(CAST(:response_ids as TEXT[])))
+            
+            """),
+            {"survey_id": survey_id, "response_ids": list(response_ids)}
+        )
+
+    if response_ids:
+        conn.execute(
+            text("""
             DELETE FROM survey_answers
             WHERE survey_id = :survey_id
-            AND response_id = ANY(:response_ids)
+            AND response_id = ANY(CAST(:response_ids as TEXT[]))
             """),
             {"survey_id": survey_id, "response_ids": list(response_ids)},
         )
@@ -264,47 +280,70 @@ def insert_quality_log(conn, survey_id: str, run_id: str, path: str | None) -> N
         },
     )
 
-def ingest(survey_id: str, responses_path: str, questions_path: str, choices_path: str, quality_log_path: str | None = None,) -> None:
+def ingest(
+    survey_id: str,
+    responses_path: str,
+    questions_path: str,
+    choices_path: str,
+    quality_log_path: str | None = None) -> None:
+
     responses = load_csv(responses_path)
     questions = load_csv(questions_path)
     choices = load_csv(choices_path)
     validate_inputs(responses, questions, choices)
 
+    engine = create_engine(
+        DATABASE_URL,
+        connect_args={"connect_timeout": 5},
+    )
 
-    engine = create_engine(DATABASE_URL, connect_args={'connect_timeout': 5})
-
+    # Commit the run record separately so it survives a later load failure.
     with engine.begin() as conn:
         upsert_survey(conn, survey_id)
-
         run_id = conn.execute(
             text("""
-            INSERT INTO pipeline_runs
-                (survey_id, started_at, status, clean_response_file, question_metadata_file, quality_log_file)
-            VALUES 
-                (:survey_id, NOW(), 'started', :responses, :questions, :quality_log)
-            RETURNING run_id
+                INSERT INTO pipeline_runs
+                    (survey_id, started_at, status,
+                     clean_response_file, question_metadata_file,
+                     quality_log_file)
+                VALUES
+                    (:survey_id, NOW(), 'started',
+                     :responses, :questions, :quality_log)
+                RETURNING run_id
             """),
-
             {
-                'survey_id': survey_id,
-                'responses': responses_path,
-                'questions': questions_path,
-                'quality_log': quality_log_path,
+                "survey_id": survey_id,
+                "responses": responses_path,
+                "questions": questions_path,
+                "quality_log": quality_log_path,
             },
         ).scalar_one()
 
-        insert_metadata(conn, questions, choices)
-        count = insert_responses(conn, survey_id, responses, str(run_id))
-        insert_quality_log(conn, survey_id, str(run_id), quality_log_path)
+    try:
+        with engine.begin() as conn:
+            insert_metadata(conn, survey_id, questions, choices)
+            count = insert_responses(conn, survey_id, responses, run_id)
+            insert_quality_log(conn, survey_id, str(run_id), quality_log_path)
+    except Exception:
+        with engine.begin() as conn:
+            conn.execute(
+                text("""
+                    UPDATE pipeline_runs
+                    SET status = 'failed', completed_at = NOW()
+                    WHERE run_id = :run_id
+                """),
+                {"run_id": run_id},
+            )
+        raise
 
+    with engine.begin() as conn:
         conn.execute(
             text("""
                 UPDATE pipeline_runs
                 SET status = 'completed', completed_at = NOW()
                 WHERE run_id = :run_id
             """),
-
-            {'run_id': run_id},
+            {"run_id": run_id},
         )
 
     print(f"Loaded {count} responses and their answers; run_id={run_id}")

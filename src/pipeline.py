@@ -1,7 +1,6 @@
 from qualtrics import get_survey_responses, get_survey_definition
 from metadata import export_metadata
 from responses import clean_response_data, export_responses, log_data_quality
-from postgres_loader import ingest
 from datetime import datetime
 import argparse
 import json
@@ -66,7 +65,7 @@ def run_pipeline(survey_id: str) -> dict[str, str]:
         survey_id=survey_id
     )
     if SHOW_STATUS: print("Data quality log successfully created...")
-    print("Data pipeline succesfully executed.")
+    print("Data extraction and cleaning completed successfully.")
 
     end_time = datetime.now().isoformat()
 
