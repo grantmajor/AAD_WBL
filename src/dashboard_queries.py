@@ -42,8 +42,8 @@ def get_response_summary(
                 AS average_duration_seconds
         FROM survey_responses
         WHERE survey_id = :survey_id
-          AND (:start_date IS NULL OR recorded_date >= :start_date)
-          AND (:end_date IS NULL OR recorded_date < (CAST(:end_date AS date) + INTERVAL '1 day'))
+          AND (CAST(:start_date AS date) IS NULL OR recorded_date >= CAST(:start_date AS date))
+          AND (CAST(:end_date AS date) IS NULL OR recorded_date < (CAST(:end_date AS date) + INTERVAL '1 day'))
         GROUP BY recorded_date::date
         ORDER BY response_date
     """)
@@ -55,6 +55,44 @@ def get_response_summary(
     with engine.connect() as conn:
         return pd.read_sql(query, conn, params=params)
 
+def get_question_summary(
+        survey_id: str,
+        export_tag: str,
+        start_date: date | None = None,
+        end_date: date | None = None,
+) -> pd.DataFrame:
+    """"
+    Return answer counts for one question, optionally filtered by date.
+    """
+
+    query = text("""
+        SELECT
+            q.question_id,
+            q.export_tag,
+            q.question_text,
+            a.answer_value,
+            COUNT(*) AS answer_count
+        FROM survey_answers as a
+        JOIN survey_questions as q
+        ON q.survey_id = a.survey_id AND q.export_tag = a.export_tag
+        JOIN survey_responses as r
+        ON r.survey_id = a.survey_id AND r.response_id = a.response_id
+        WHERE a.survey_id = :survey_id
+        AND a.export_tag = :export_tag
+        AND (CAST(:start_date AS date) IS NULL OR r.recorded_date >= CAST(:start_date AS date))
+        AND (CAST(:end_date AS date) IS NULL OR r.recorded_date < CAST(:end_date AS date) + INTERVAL '1 day')
+        GROUP BY q.question_id, q.export_tag, q.question_text, a.answer_value
+        ORDER BY answer_count DESC, a.answer_value NULLS LAST
+    """)
+    params = dict[str, Any] = {
+        'survey_id': survey_id, 
+        'export_tag': export_tag,
+        'start_date': start_date, 
+        'end_date': end_date,
+    }
+
+    with engine.connect as conn:
+        return pd.read_sql(query, conn, params=params)
 
 def get_latest_pipeline_run(survey_id: str) -> pd.DataFrame:
     """Return the most recent pipeline run for one survey."""
