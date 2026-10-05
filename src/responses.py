@@ -17,7 +17,16 @@ from config import(
 )
 
 
-def drop_headers(df):
+def drop_headers(df: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """
+    Drops header rows from Qualtrics data
+
+    Args:
+        df (pd.DataFrame): dataframe containing raw Qualtrics survey data
+    Returns:
+        Tuple[pd.Dataframe, pd.Dataframe]: Tuple containing dataframe with Qualtrics headers and dataframe containing raw Qualtrics response data.
+    
+    """
     if df.empty:
         raise ValueError("Qualtrics response file contains no rows.")
 
@@ -57,7 +66,16 @@ def drop_headers(df):
 
     return headers, responses
 
-def snake_case(name):
+def snake_case(name: str) -> str:
+    """
+    Converts a string to snake case.
+
+    Args:
+        name (str): string to be converted to snake case
+    Returns: 
+        (str): snake_case version of initial name variable
+    
+    """
     s = name.replace('-', ' ').replace('(', ' ').replace(')', ' ')
     
     # 2. Insert space before uppercase letters that follow lowercase letters (camelCase)
@@ -68,7 +86,16 @@ def snake_case(name):
     # 3. Split by whitespace and join with underscores, converting to lowercase
     return '_'.join(s.split()).lower()
 
-def standardize_cols(df):
+def standardize_cols(df: pd.DataFrame) -> pd.DataFrame:
+    """
+    Converts all column names into snake_case
+
+    Args:
+        df (pd.DataFrame): Dataframe containing columns that will be converted to snake case
+    Returns:
+        pd.DataFrame: Dataframe with column names converted to snake case.
+
+    """
     col_names = []
     for col in df:
         col_names.append(snake_case(col))
@@ -76,7 +103,17 @@ def standardize_cols(df):
     df.columns = col_names
     return df
 
-def cols_to_datetime(df, date_cols):
+def cols_to_datetime(df: pd.DataFrame, date_cols: list) -> pd.DataFrame:
+    """
+    Converts columns into datetime format
+
+    Args:
+        df (pd.DataFrame): Dataframe containing date columns to be converted into datetime format.
+        date_cols (list): Column names that are in df and will be converted into datetime format.
+
+    Returns:
+        pd.DataFrame: Dataframe with converted columns, according to columns listed in date_cols parameter.
+    """
     for col in date_cols:
        if col in df.columns:
            df[col] = pd.to_datetime(df[col], 
@@ -84,7 +121,19 @@ def cols_to_datetime(df, date_cols):
                                     errors='coerce')
     return df
 
-def filter_response_rows(df, drop_incomplete_responses, drop_test_responses):
+def filter_response_rows(df: pd.DataFrame, drop_incomplete_responses: bool, drop_test_responses: bool) -> pd.DataFrame:
+    """
+    Drops entries that are incomplete or are test responses in accordance with passed parameters
+
+    Args:
+        df (pd.DataFrame): Dataframe containing Qualtrics survey data
+        drop_incomplete_responses (bool): True if incomplete responses should be dropped, false otherwise
+        drop_test_responses (bool): True if test responses should be dropped, false otherwise
+
+    Returns:
+        pd.DataFrame: Dataframe with specified incomplete and test filters applied.
+
+    """
     df = df.copy()
 
     # drop entries where finished equals False
@@ -104,14 +153,31 @@ def filter_response_rows(df, drop_incomplete_responses, drop_test_responses):
 
     return df.reset_index(drop=True)
 
-def retain_response_cols(df):
+def retain_response_cols(df: pd.DataFrame) -> pd.DataFrame:
+    """
+    Drops columns that are not identified as questions and are not included in FINAL_SYS_COLS in config.py
+
+    Args:
+        df (pd.DataFrame): Dataframe containing Qualtrics survey data
+
+    Returns:
+        pd.DataFrame: Dataframe containing columns specified in FINAL_SYS_COLS or identified as a question 
+    """
     sys_keep_cols = [col for col in FINAL_SYS_COLS if col in df.columns]
     question_cols = [col for col in df.columns 
                      if QUESTION_RE.match(col)]
     keep_cols = sys_keep_cols + question_cols
     return df[keep_cols]
 
-def cols_to_bool(df, bool_cols):
+def cols_to_bool(df: (pd.DataFrame), bool_cols: list) -> pd.DataFrame:
+    """
+    Converts specified columns into boolean data type
+
+    Args:
+        df (pd.DataFrame): Dataframe containing boolean columns to be converted
+        bool_cols (list): list containing column names that will be converted into boolean data types
+    
+    """
     df = df.copy()
 
     true_values = {"true", "1", "yes", "y"}
@@ -135,31 +201,57 @@ def clean_response_data(df, date_cols, bool_cols, drop_incomplete_responses=True
 
     return headers, df
 
-def export_responses(df, survey_id, output_dir, file_name):
+def export_responses(df: pd.DataFrame, surveyId: str, output_dir: str, file_name: str) -> str:
+    """
+    Writes provided dataframe onto disk at specified location
+
+    Args:
+        df (pd.DataFrame): Dataframe to be written to disk
+        surveyId (str): Qualtrics survey ID corresponding to survey data in df
+        output_dir (str): Path to directoy that df will be saved to
+        file_name (str): Name of the file to be saved
+
+    Returns:
+        str: String corresponding to filepath of newly saved df
+    
+    """
     out_dir = Path(output_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 
     timestamp = datetime.now()
     timestamp = timestamp.strftime("%Y-%m-%d_%H-%M-%S")
 
-    filepath = out_dir / f"{survey_id}_{file_name}_{timestamp}.csv"
+    filepath = out_dir / f"{surveyId}_{file_name}_{timestamp}.csv"
     df.to_csv(filepath, index=False)
 
     return filepath
 
-def log_data_quality(df, survey_id, log_name='data_quality'):
+def log_data_quality(df: pd.DataFrame, surveyId: str, log_name='data_quality') -> str:
+    """
+    Saves json log containing relevant data regarding the quality of the passed df
+
+    Args:
+        df (pd.DataFrame): Qualtrics survey dataframe to be quality checked
+        surveyID (str): Id of the qualtrics survey corresponding to the dataframe
+        log_name (str): Name of the log containing data quality report about df
+
+    Returns:
+        str: filepath of the new data quality log
+    
+    
+    """
     out_dir = Path(LOG_DATA_QUALITY_DIR)
     out_dir.mkdir(parents=True, exist_ok=True)
 
     timestamp = datetime.now()
     timestamp = timestamp.strftime("%Y-%m-%d_%H-%M-%S")
-    filepath = out_dir / f"{survey_id}_{log_name}_{timestamp}.json"
+    filepath = out_dir / f"{surveyId}_{log_name}_{timestamp}.json"
 
     question_cols = [col for col in df.columns if QUESTION_RE.match(col)]
 
     log_entry = {
         "timestamp": datetime.now().isoformat(),
-        "survey": survey_id,
+        "survey": surveyId,
         "operation": "quality check",
         "total_rows": len(df),
         "columns": list(df.columns),
