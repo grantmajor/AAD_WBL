@@ -43,7 +43,7 @@ base_url = base_url.replace("~", dataCenter)
 base_url = base_url.rstrip("/") + "/"  # Ensure base_url ends with a single slash
 
 
-def get_token():
+def get_token() -> dict :
     """ Retrieves OAuth2 token from Qualtrics API
 
     Function gets an OAuth2 token from the Qualtrics API using the client credentials grant type. This token expires every hour and is required for authentication prior to making any API calls.
@@ -51,6 +51,7 @@ def get_token():
     Returns:
         dict: A dictionary containing the access token and other related information.
     """
+
     data = {
         "grant_type": "client_credentials",
         "scope": "read:surveys read:survey_responses"
@@ -68,7 +69,7 @@ def get_token():
     return response.json()
 
 
-def start_export(surveyId, token):
+def start_export(surveyId: str, token: dict) -> str:
     """ Begins the export of survey responses from Qualtrics API
 
     Args:
@@ -100,7 +101,7 @@ def start_export(surveyId, token):
     return response.json()['result']['progressId']
 
 
-def get_export_progress(surveyId, progressId, token):
+def get_export_progress(surveyId: str, progressId: str, token: dict) -> dict:
     """ Checks the progress of the export of survey responses from Qualtrics API
 
     Upon completion of the export, the response will contain a fileId that can be used to download the exported file.
@@ -133,7 +134,7 @@ def get_export_progress(surveyId, progressId, token):
     return response.json()['result']
 
 
-def get_export_file(surveyId, fileId, token):
+def get_export_file(surveyId: str, fileId: str, token: dict) -> bytes:
     """ Downloads the exported survey responses file from Qualtrics API
 
     Args:
@@ -161,7 +162,7 @@ def get_export_file(surveyId, fileId, token):
     return response.content
 
 
-def get_survey_responses(surveyId):
+def get_survey_responses(surveyId: str) -> pd.DataFrame:
     """ Retrieves .csv containing survey responses from Qualtrics API
 
     Args:
@@ -229,7 +230,7 @@ def get_survey_responses(surveyId):
     return df
 
 
-def get_survey_definition(surveyId):
+def get_survey_definition(surveyId: str) -> dict:
     """ Retrieves survey definition from Qualtrics API
 
     Args:
