@@ -57,16 +57,58 @@ def get_response_summary(
 
 
 def get_question_catalog(survey_id: str) -> pd.DataFrame:
-    """Return dashboard questions with stable labels and metadata."""
+    """Return concrete answer columns that contain loaded answer data."""
     query = text("""
-        SELECT question_id, export_tag, question_text, question_type
-        FROM survey_questions
-        WHERE survey_id = :survey_id
-          AND NULLIF(TRIM(export_tag), '') IS NOT NULL
-        ORDER BY question_id
+        WITH answer_tags AS (
+            SELECT DISTINCT survey_id, export_tag
+            FROM survey_answers
+            WHERE survey_id = :survey_id
+              AND NULLIF(TRIM(answer_value), '') IS NOT NULL
+        )
+        SELECT
+            COALESCE(q.question_id, tags.export_tag) AS question_id,
+            tags.export_tag,
+            CASE
+                WHEN q.export_tag IS NOT NULL
+                 AND LOWER(TRIM(q.export_tag)) <> LOWER(TRIM(tags.export_tag))
+                THEN CONCAT(
+                    COALESCE(NULLIF(TRIM(q.question_text), ''), q.export_tag),
+                    ' [', tags.export_tag, ']'
+                )
+                ELSE COALESCE(
+                    NULLIF(TRIM(q.question_text), ''),
+                    tags.export_tag
+                )
+            END AS question_text,
+            q.question_type
+        FROM answer_tags AS tags
+        LEFT JOIN LATERAL (
+            SELECT
+                sq.question_id,
+                sq.export_tag,
+                sq.question_text,
+                sq.question_type
+            FROM survey_questions AS sq
+            WHERE sq.survey_id = tags.survey_id
+              AND NULLIF(TRIM(sq.export_tag), '') IS NOT NULL
+              AND (
+                    LOWER(TRIM(tags.export_tag)) = LOWER(TRIM(sq.export_tag))
+                    OR LEFT(
+                        LOWER(TRIM(tags.export_tag)),
+                        LENGTH(TRIM(sq.export_tag)) + 1
+                    ) = LOWER(TRIM(sq.export_tag)) || '_'
+                  )
+            ORDER BY LENGTH(TRIM(sq.export_tag)) DESC
+            LIMIT 1
+        ) AS q ON TRUE
+        ORDER BY question_text, tags.export_tag
     """)
     with engine.connect() as conn:
         return pd.read_sql(query, conn, params={"survey_id": survey_id})
+
+
+def get_question_options(survey_id: str) -> pd.DataFrame:
+    return get_question_catalog(survey_id)
 
 
 def get_question_distribution(
@@ -75,31 +117,49 @@ def get_question_distribution(
     start_date: date | None = None,
     end_date: date | None = None,
 ) -> pd.DataFrame:
+    """Aggregate one concrete answer column selected by the dashboard."""
     query = text("""
         SELECT
-            q.question_id,
-            q.export_tag,
-            q.question_text,
+            COALESCE(q.question_id, a.export_tag) AS question_id,
+            a.export_tag,
+            COALESCE(NULLIF(TRIM(q.question_text), ''), a.export_tag)
+                AS question_text,
             q.question_type,
-            a.answer_value,
+            TRIM(a.answer_value) AS answer_value,
             COUNT(*) AS answer_count
         FROM survey_answers AS a
-        JOIN survey_questions AS q
-          ON q.survey_id = a.survey_id
-         AND q.export_tag = a.export_tag
         JOIN survey_responses AS r
           ON r.survey_id = a.survey_id
          AND r.response_id = a.response_id
+        LEFT JOIN LATERAL (
+            SELECT
+                sq.question_id,
+                sq.export_tag,
+                sq.question_text,
+                sq.question_type
+            FROM survey_questions AS sq
+            WHERE sq.survey_id = a.survey_id
+              AND NULLIF(TRIM(sq.export_tag), '') IS NOT NULL
+              AND (
+                    LOWER(TRIM(a.export_tag)) = LOWER(TRIM(sq.export_tag))
+                    OR LEFT(
+                        LOWER(TRIM(a.export_tag)),
+                        LENGTH(TRIM(sq.export_tag)) + 1
+                    ) = LOWER(TRIM(sq.export_tag)) || '_'
+                  )
+            ORDER BY LENGTH(TRIM(sq.export_tag)) DESC
+            LIMIT 1
+        ) AS q ON TRUE
         WHERE a.survey_id = :survey_id
-          AND a.export_tag = :export_tag
+          AND LOWER(TRIM(a.export_tag)) = LOWER(TRIM(:export_tag))
           AND NULLIF(TRIM(a.answer_value), '') IS NOT NULL
           AND (CAST(:start_date AS date) IS NULL
                OR r.recorded_date >= CAST(:start_date AS date))
           AND (CAST(:end_date AS date) IS NULL
                OR r.recorded_date < CAST(:end_date AS date) + INTERVAL '1 day')
-        GROUP BY q.question_id, q.export_tag, q.question_text,
-                 q.question_type, a.answer_value
-        ORDER BY answer_count DESC, a.answer_value
+        GROUP BY q.question_id, a.export_tag, q.question_text,
+                 q.question_type, TRIM(a.answer_value)
+        ORDER BY answer_count DESC, answer_value
     """)
     params = {
         "survey_id": survey_id,
@@ -108,6 +168,53 @@ def get_question_distribution(
     }
     with engine.connect() as conn:
         return pd.read_sql(query, conn, params=params)
+
+
+def get_question_summary(
+    survey_id: str,
+    export_tag: str,
+    start_date: date | None = None,
+    end_date: date | None = None,
+) -> pd.DataFrame:
+    return get_question_distribution(survey_id, export_tag, start_date, end_date)
+
+
+def get_geography_candidates(survey_id: str) -> pd.DataFrame:
+    """Return loaded answer values with their nearest metadata question."""
+    query = text("""
+        SELECT DISTINCT
+            COALESCE(q.question_id, a.export_tag) AS question_id,
+            a.export_tag,
+            COALESCE(NULLIF(TRIM(q.question_text), ''), a.export_tag)
+                AS question_text,
+            q.question_type,
+            TRIM(a.answer_value) AS answer_value
+        FROM survey_answers AS a
+        LEFT JOIN LATERAL (
+            SELECT
+                sq.question_id,
+                sq.export_tag,
+                sq.question_text,
+                sq.question_type
+            FROM survey_questions AS sq
+            WHERE sq.survey_id = a.survey_id
+              AND NULLIF(TRIM(sq.export_tag), '') IS NOT NULL
+              AND (
+                    LOWER(TRIM(a.export_tag)) = LOWER(TRIM(sq.export_tag))
+                    OR LEFT(
+                        LOWER(TRIM(a.export_tag)),
+                        LENGTH(TRIM(sq.export_tag)) + 1
+                    ) = LOWER(TRIM(sq.export_tag)) || '_'
+                  )
+            ORDER BY LENGTH(TRIM(sq.export_tag)) DESC
+            LIMIT 1
+        ) AS q ON TRUE
+        WHERE a.survey_id = :survey_id
+          AND NULLIF(TRIM(a.answer_value), '') IS NOT NULL
+        ORDER BY question_id, answer_value
+    """)
+    with engine.connect() as conn:
+        return pd.read_sql(query, conn, params={"survey_id": survey_id})
 
 
 def get_latest_pipeline_run(survey_id: str) -> pd.DataFrame:

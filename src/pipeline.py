@@ -1,5 +1,5 @@
 from qualtrics import get_survey_responses, get_survey_definition
-from metadata import export_metadata
+from metadata import export_metadata, extract_question_rows
 from responses import clean_response_data, export_responses, log_data_quality
 from datetime import datetime
 import argparse
@@ -51,6 +51,11 @@ def run_pipeline(surveyId: str) -> dict[str, str]:
 
     # save metadata to disk
     question_path, choice_path = export_metadata(survey_metadata, clean_out_dir=PROCESSED_METADATA_DIR)
+    export_tags = [
+        row['export_tag']
+        for row in extract_question_rows(survey_metadata)
+        if row.get('export_tag')
+    ]
     if SHOW_STATUS: print("Exported survey metadata...")
 
     # clean response data, store df headers
@@ -58,7 +63,8 @@ def run_pipeline(surveyId: str) -> dict[str, str]:
                                 drop_incomplete_responses=DROP_INCOMPLETE_RESPONSES, 
                                 drop_test_responses=DROP_TEST_RESPONSES,
                                 date_cols=DATE_COLS,
-                                bool_cols=BOOL_COLS)
+                                bool_cols=BOOL_COLS,
+                                export_tags=export_tags)
     if SHOW_STATUS: print("Cleaned survey data...")
 
     # save df headers on disk

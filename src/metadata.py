@@ -8,7 +8,8 @@ from config import (
     QUESTION_COLS,
     CHOICE_COLS,
     RAW_METADATA_DIR,
-    PROCESSED_METADATA_DIR
+    PROCESSED_METADATA_DIR,
+    normalize_export_tag
 )
 
 
@@ -46,7 +47,7 @@ def extract_question_rows(survey_json):
             "survey_id": survey_id,
             "question_id": question.get("QuestionID", qid),
             "question_text": clean_text(question.get("QuestionText")),
-            "export_tag": question.get("DataExportTag") or None,
+            "export_tag": normalize_export_tag(question['DataExportTag']) if question.get('DataExportTag') else None,
             "question_type": question.get("QuestionType", "")
         }
         rows.append(row)

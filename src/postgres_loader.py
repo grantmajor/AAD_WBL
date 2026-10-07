@@ -6,11 +6,11 @@ from pathlib import Path
 from typing import Any
 import pandas as pd
 from sqlalchemy import create_engine, text
-from config import DATABASE_URL, FINAL_SYS_COLS, QUESTION_RE
+from config import DATABASE_URL, FINAL_SYS_COLS, normalize_export_tag, question_parent_tag
 
 
 # USAGE: In the terminal run this cmd: 
-# python src/postgres_loader.py --survey-id <survey_id> --responses "<path to processed response .csv>" --questions "<path to proecssed metadata - questions .csv> --choices "<path to processed metadata - choices>" --quality_log "<path to data quality log .json>"
+# python src/postgres_loader.py --survey-id <survey_id> --responses "<path to processed response .csv>" --questions "<path to processed metadata - questions .csv>" --choices "<path to processed metadata - choices>" --quality_log "<path to data quality log .json>"
 
 
 
@@ -100,6 +100,11 @@ def insert_metadata(conn, survey_id: str, questions: pd.DataFrame, choices: pd.D
             for key, value in row.items()
         }
         params['survey_id'] = survey_id
+        params['export_tag'] = (
+            normalize_export_tag(params['export_tag'])
+            if params.get('export_tag')
+            else None
+        )
     
         conn.execute(
             text("""
@@ -123,6 +128,11 @@ def insert_metadata(conn, survey_id: str, questions: pd.DataFrame, choices: pd.D
         }
 
         params['survey_id'] = survey_id
+        params['export_tag'] = (
+            normalize_export_tag(params['export_tag'])
+            if params.get('export_tag')
+            else None
+        )
         params['text_entry'] = parse_bool(params.get('text_entry'))
 
         conn.execute(
@@ -142,115 +152,130 @@ def insert_metadata(conn, survey_id: str, questions: pd.DataFrame, choices: pd.D
         params,
     )
 
-def insert_responses(conn, survey_id, responses, run_id) -> int:
+def insert_responses(
+    conn,
+    survey_id: str,
+    responses: pd.DataFrame,
+    run_id: str,
+    questions: pd.DataFrame,
+) -> tuple[int, int]:
+    """Upsert response records and their metadata-matched answer columns."""
+    export_tags = questions["export_tag"].dropna().astype(str).tolist()
+    matched_columns = [
+        column
+        for column in responses.columns
+        if column not in FINAL_SYS_COLS
+        and question_parent_tag(column, export_tags) is not None
+    ]
 
-    response_rows = []
-    answer_rows = []
-    response_ids = set()
+    if not matched_columns:
+        raise ValueError(
+            "No cleaned response columns match the question metadata export tags. "
+            "Inspect the processed responses and questions CSV files."
+        )
+
+    response_rows: list[dict[str, Any]] = []
+    answer_rows: list[dict[str, Any]] = []
+    response_ids: set[str] = set()
 
     for record in responses.to_dict("records"):
         response_id = nullable(record.get("response_id"))
         if response_id is None:
             continue
+
         response_id = str(response_id)
         response_ids.add(response_id)
 
-        recorded = nullable(record.get('recorded_date'))
+        recorded = nullable(record.get("recorded_date"))
         if recorded is not None:
-            recorded = pd.to_datetime(recorded, errors='coerce')
+            recorded = pd.to_datetime(recorded, errors="coerce")
             recorded = None if pd.isna(recorded) else recorded.to_pydatetime()
 
-        duration = nullable(record.get('duration_in_seconds'))
-        try: 
-            duration = (int(float(duration)) if duration is not None else None)
-        except(TypeError, ValueError):
+        duration = nullable(record.get("duration_in_seconds"))
+        try:
+            duration = int(float(duration)) if duration is not None else None
+        except (TypeError, ValueError):
             duration = None
 
         response_rows.append({
-            'survey_id': survey_id,
-            'response_id': str(response_id),
-            'recorded_date': recorded,
-            'finished': parse_bool(record.get('finished')),
-            'duration_in_seconds': duration,
-            'distribution_channel': nullable(record.get('distribution_channel')),
-            'run_id': run_id
+            "survey_id": survey_id,
+            "response_id": response_id,
+            "recorded_date": recorded,
+            "finished": parse_bool(record.get("finished")),
+            "duration_in_seconds": duration,
+            "distribution_channel": nullable(record.get("distribution_channel")),
+            "run_id": run_id,
         })
 
-        for export_tag, answer in record.items():
-            if export_tag in FINAL_SYS_COLS or not QUESTION_RE.match(str(export_tag)):
-                    continue
-            
-            answer = nullable(answer)
-            if answer is not None:
-                answer_rows.append({
-                    'survey_id': survey_id,
-                    'response_id': str(response_id),
-                    'export_tag': str(export_tag),
-                    'answer_value': str(answer),
-                })
+        for response_column in matched_columns:
+            answer = nullable(record.get(response_column))
+            if answer is None or not str(answer).strip():
+                continue
+
+            answer_rows.append({
+                "survey_id": survey_id,
+                "response_id": response_id,
+                # Preserve the concrete exported column, such as q5_2. The
+                # dashboard maps it back to the longest matching parent tag.
+                "export_tag": normalize_export_tag(response_column),
+                "answer_value": str(answer).strip(),
+            })
 
     if response_ids:
         conn.execute(
             text("""
                 DELETE FROM survey_responses
                 WHERE survey_id = :survey_id
-                AND NOT (response_id = ANY(CAST(:response_ids as TEXT[])))
-            
-            """),
-            {"survey_id": survey_id, "response_ids": list(response_ids)}
-        )
-
-    if response_ids:
-        conn.execute(
-            text("""
-            DELETE FROM survey_answers
-            WHERE survey_id = :survey_id
-            AND response_id = ANY(CAST(:response_ids as TEXT[]))
+                  AND NOT (response_id = ANY(CAST(:response_ids AS TEXT[])))
             """),
             {"survey_id": survey_id, "response_ids": list(response_ids)},
         )
-        
+        conn.execute(
+            text("""
+                DELETE FROM survey_answers
+                WHERE survey_id = :survey_id
+                  AND response_id = ANY(CAST(:response_ids AS TEXT[]))
+            """),
+            {"survey_id": survey_id, "response_ids": list(response_ids)},
+        )
+
     if response_rows:
         conn.execute(
-        text("""
-            INSERT INTO survey_responses
-                (survey_id, response_id, recorded_date,
-                finished, duration_in_seconds,
-                distribution_channel, run_id)
-            VALUES
-                (:survey_id, :response_id, :recorded_date,
-                :finished, :duration_in_seconds,
-                :distribution_channel, :run_id)
-            ON CONFLICT (survey_id, response_id)
-            DO UPDATE SET
-                recorded_date = EXCLUDED.recorded_date,
-                finished = EXCLUDED.finished,
-                duration_in_seconds = EXCLUDED.duration_in_seconds,
-                distribution_channel = EXCLUDED.distribution_channel,
-                run_id = EXCLUDED.run_id
+            text("""
+                INSERT INTO survey_responses
+                    (survey_id, response_id, recorded_date, finished,
+                     duration_in_seconds, distribution_channel, run_id)
+                VALUES
+                    (:survey_id, :response_id, :recorded_date, :finished,
+                     :duration_in_seconds, :distribution_channel, :run_id)
+                ON CONFLICT (survey_id, response_id)
+                DO UPDATE SET
+                    recorded_date = EXCLUDED.recorded_date,
+                    finished = EXCLUDED.finished,
+                    duration_in_seconds = EXCLUDED.duration_in_seconds,
+                    distribution_channel = EXCLUDED.distribution_channel,
+                    run_id = EXCLUDED.run_id
             """),
             response_rows,
         )
 
     if answer_rows:
         conn.execute(
-        text("""
-            INSERT INTO survey_answers
-                (survey_id, response_id,
-                export_tag, answer_value)
-            VALUES
-                (:survey_id, :response_id,
-                :export_tag, :answer_value)
-            ON CONFLICT
-                (survey_id, response_id, export_tag)
-            DO UPDATE SET
-                answer_value = EXCLUDED.answer_value,
-                loaded_at = NOW()
+            text("""
+                INSERT INTO survey_answers
+                    (survey_id, response_id, export_tag, answer_value)
+                VALUES
+                    (:survey_id, :response_id, :export_tag, :answer_value)
+                ON CONFLICT (survey_id, response_id, export_tag)
+                DO UPDATE SET
+                    answer_value = EXCLUDED.answer_value,
+                    loaded_at = NOW()
             """),
             answer_rows,
         )
 
-    return len(response_rows)
+    return len(response_rows), len(answer_rows)
+
 
 def insert_quality_log(conn, survey_id: str, run_id: str, path: str | None) -> None:
     if not path:
@@ -322,7 +347,9 @@ def ingest(
     try:
         with engine.begin() as conn:
             insert_metadata(conn, survey_id, questions, choices)
-            count = insert_responses(conn, survey_id, responses, run_id)
+            response_count, answer_count = insert_responses(
+                conn, survey_id, responses, run_id, questions
+            )
             insert_quality_log(conn, survey_id, str(run_id), quality_log_path)
     except Exception:
         with engine.begin() as conn:
@@ -346,7 +373,7 @@ def ingest(
             {"run_id": run_id},
         )
 
-    print(f"Loaded {count} responses and their answers; run_id={run_id}")
+    print(f"Loaded {response_count} responses and {answer_count} answers; run_id={run_id}")
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
@@ -367,4 +394,3 @@ def main() -> None:
 
 if __name__ == '__main__':
     main()
-

@@ -76,6 +76,29 @@ CHOICE_COLS = ["survey_id",
               "choice_text", 
               "text_entry"]
 
+def normalize_export_tag(value: object) -> str:
+    """Return the canonical form used for response columns and metadata tags."""
+    text = str(value).strip()
+    text = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", text)
+    text = re.sub(r"([A-Z]+)([A-Z][a-z])", r"\1_\2", text)
+    return re.sub(r"[^A-Za-z0-9]+", "_", text).strip("_").lower()
+
+
+def question_parent_tag(column: object, export_tags) -> str | None:
+    """Map an exported response column to its longest matching metadata tag."""
+    column_tag = normalize_export_tag(column)
+    candidates = {
+        normalize_export_tag(tag)
+        for tag in export_tags
+        if tag is not None and str(tag).strip()
+    }
+    matches = [
+        tag for tag in candidates
+        if column_tag == tag or column_tag.startswith(f"{tag}_")
+    ]
+    return max(matches, key=len) if matches else None
+
+
 QUESTION_RE = re.compile(
     r"^(?:q|qid)\d+(?:_\d+)?(?:_text)?$",
     re.IGNORECASE,

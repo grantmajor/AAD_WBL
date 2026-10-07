@@ -13,7 +13,8 @@ from config import(
     RAW_RESPONSE_DIR,
     PROCESSED_RESPONSE_DIR,
     SURVEY_HEADERS_DIR,
-    QUESTION_RE
+    normalize_export_tag,
+    question_parent_tag
 )
 
 
@@ -153,7 +154,7 @@ def filter_response_rows(df: pd.DataFrame, drop_incomplete_responses: bool, drop
 
     return df.reset_index(drop=True)
 
-def retain_response_cols(df: pd.DataFrame) -> pd.DataFrame:
+def retain_response_cols(df: pd.DataFrame, export_tags: list[str],) -> pd.DataFrame:
     """
     Drops columns that are not identified as questions and are not included in FINAL_SYS_COLS in config.py
 
@@ -165,7 +166,7 @@ def retain_response_cols(df: pd.DataFrame) -> pd.DataFrame:
     """
     sys_keep_cols = [col for col in FINAL_SYS_COLS if col in df.columns]
     question_cols = [col for col in df.columns 
-                     if QUESTION_RE.match(col)]
+                     if col not in sys_keep_cols and question_parent_tag(col, export_tags) is not None]
     keep_cols = sys_keep_cols + question_cols
     return df[keep_cols]
 
@@ -191,13 +192,13 @@ def cols_to_bool(df: (pd.DataFrame), bool_cols: list) -> pd.DataFrame:
             )
     return df
 
-def clean_response_data(df, date_cols, bool_cols, drop_incomplete_responses=True, drop_test_responses=False):
+def clean_response_data(df, date_cols, bool_cols, export_tags, drop_incomplete_responses=True, drop_test_responses=False):
     df = standardize_cols(df)
     headers, df = drop_headers(df)
     df = cols_to_datetime(df, date_cols)
     df = cols_to_bool(df, bool_cols)
     df = filter_response_rows(df, drop_incomplete_responses, drop_test_responses)
-    df = retain_response_cols(df)
+    df = retain_response_cols(df, export_tags)
 
     return headers, df
 
@@ -247,7 +248,7 @@ def log_data_quality(df: pd.DataFrame, surveyId: str, log_name='data_quality') -
     timestamp = timestamp.strftime("%Y-%m-%d_%H-%M-%S")
     filepath = out_dir / f"{surveyId}_{log_name}_{timestamp}.json"
 
-    question_cols = [col for col in df.columns if QUESTION_RE.match(col)]
+    question_cols = [col for col in df.columns if col not in FINAL_SYS_COLS]
 
     log_entry = {
         "timestamp": datetime.now().isoformat(),
