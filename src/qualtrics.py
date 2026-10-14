@@ -15,7 +15,8 @@ from config import (
     FALL_WBL_ID,
     LOG_DOWNLOAD_DIR,
     PROCESSED_METADATA_DIR,
-    QUALTRICS_REQUEST_TIMEOUT
+    QUALTRICS_REQUEST_TIMEOUT,
+    monthly_directory
 )
 
 
@@ -162,7 +163,7 @@ def get_export_file(surveyId: str, fileId: str, token: dict) -> bytes:
     return response.content
 
 
-def get_survey_responses(surveyId: str) -> pd.DataFrame:
+def get_survey_responses(surveyId: str, run_time: datetime | None = None) -> pd.DataFrame:
     """ Retrieves .csv containing survey responses from Qualtrics API
 
     Args:
@@ -222,8 +223,11 @@ def get_survey_responses(surveyId: str) -> pd.DataFrame:
     # write log to .json
     timestamp = datetime.now()
     timestamp = timestamp.strftime("%Y-%m-%d_%H-%M-%S")
-    Path(LOG_DOWNLOAD_DIR).mkdir(parents=True, exist_ok=True)
-    with open(f"{LOG_DOWNLOAD_DIR}/qualtrics_download_log_{timestamp}.json", "a") as log_file:
+    log_dir = monthly_directory(LOG_DOWNLOAD_DIR, run_time)
+    with open(
+        log_dir / f"qualtrics_download_log_{timestamp}.json",
+        "a",
+        encoding="utf-8" ) as log_file:
         log_file.write(json.dumps(log_entry) + "\n")
 
     # return df with qualtrics data

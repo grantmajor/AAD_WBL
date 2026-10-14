@@ -6,10 +6,12 @@ import pandas as pd
 from datetime import datetime
 from config import(
     FINAL_SYS_COLS,
+    SYS_COLUMN_MAP,
     FALL_WBL_ID,
     DATE_COLS,
     BOOL_COLS,
     LOG_DATA_QUALITY_DIR,
+    monthly_directory,
     RAW_RESPONSE_DIR,
     PROCESSED_RESPONSE_DIR,
     SURVEY_HEADERS_DIR,
@@ -202,7 +204,7 @@ def clean_response_data(df, date_cols, bool_cols, export_tags, drop_incomplete_r
 
     return headers, df
 
-def export_responses(df: pd.DataFrame, surveyId: str, output_dir: str, file_name: str) -> str:
+def export_responses(df: pd.DataFrame, surveyId: str, output_dir: str, file_name: str, run_time: datetime | None = None,) -> str:
     """
     Writes provided dataframe onto disk at specified location
 
@@ -216,18 +218,16 @@ def export_responses(df: pd.DataFrame, surveyId: str, output_dir: str, file_name
         str: String corresponding to filepath of newly saved df
     
     """
-    out_dir = Path(output_dir)
-    out_dir.mkdir(parents=True, exist_ok=True)
+    out_dir = monthly_directory(output_dir, run_time)
 
-    timestamp = datetime.now()
-    timestamp = timestamp.strftime("%Y-%m-%d_%H-%M-%S")
-
+    timestamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
     filepath = out_dir / f"{surveyId}_{file_name}_{timestamp}.csv"
     df.to_csv(filepath, index=False)
 
-    return filepath
 
-def log_data_quality(df: pd.DataFrame, surveyId: str, log_name='data_quality') -> str:
+    return str(filepath)
+
+def log_data_quality(df: pd.DataFrame, surveyId: str, log_name='data_quality', run_time: datetime | None = None) -> str:
     """
     Saves json log containing relevant data regarding the quality of the passed df
 
@@ -241,11 +241,9 @@ def log_data_quality(df: pd.DataFrame, surveyId: str, log_name='data_quality') -
     
     
     """
-    out_dir = Path(LOG_DATA_QUALITY_DIR)
-    out_dir.mkdir(parents=True, exist_ok=True)
+    out_dir = monthly_directory(LOG_DATA_QUALITY_DIR, run_time)
 
-    timestamp = datetime.now()
-    timestamp = timestamp.strftime("%Y-%m-%d_%H-%M-%S")
+    timestamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
     filepath = out_dir / f"{surveyId}_{log_name}_{timestamp}.json"
 
     question_cols = [col for col in df.columns if col not in FINAL_SYS_COLS]
@@ -265,7 +263,7 @@ def log_data_quality(df: pd.DataFrame, surveyId: str, log_name='data_quality') -
     with open(filepath, 'w', encoding='utf-8') as file:
         json.dump(log_entry, file, indent=4)
 
-    return filepath
+    return str(filepath)
 
 
 
