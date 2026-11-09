@@ -6,7 +6,7 @@ from dotenv import load_dotenv
 from pathlib import Path
 import pandas as pd
 import zipfile 
-from metadata import export_metadata
+from qualtrics_metadata import export_metadata
 import io
 import json
 from datetime import datetime
@@ -168,6 +168,7 @@ def get_survey_responses(surveyId: str, run_time: datetime | None = None) -> pd.
 
     Args:
         surveyId (str): Unique identifier for the survey to retrieve responses for.
+        run_time (datetime): datetime containing time of execution of function
 
     Returns:
         pd.DataFrame: A pandas DataFrame containing the survey responses, with each row representing a response and each column representing a question or metadata field.

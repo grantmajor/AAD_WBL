@@ -162,6 +162,7 @@ def retain_response_cols(df: pd.DataFrame, export_tags: list[str],) -> pd.DataFr
 
     Args:
         df (pd.DataFrame): Dataframe containing Qualtrics survey data
+        export_tags (list[str]): #TODO: Add docs
 
     Returns:
         pd.DataFrame: Dataframe containing columns specified in FINAL_SYS_COLS or identified as a question 
@@ -213,6 +214,7 @@ def export_responses(df: pd.DataFrame, surveyId: str, output_dir: str, file_name
         surveyId (str): Qualtrics survey ID corresponding to survey data in df
         output_dir (str): Path to directoy that df will be saved to
         file_name (str): Name of the file to be saved
+        run_time (datetime): Datetime object containing datetime of function execution
 
     Returns:
         str: String corresponding to filepath of newly saved df
@@ -235,6 +237,7 @@ def log_data_quality(df: pd.DataFrame, surveyId: str, log_name='data_quality', r
         df (pd.DataFrame): Qualtrics survey dataframe to be quality checked
         surveyID (str): Id of the qualtrics survey corresponding to the dataframe
         log_name (str): Name of the log containing data quality report about df
+        run_time (datetime): Datetime object containing datetime of function execution
 
     Returns:
         str: filepath of the new data quality log
@@ -264,10 +267,6 @@ def log_data_quality(df: pd.DataFrame, surveyId: str, log_name='data_quality', r
         json.dump(log_entry, file, indent=4)
 
     return str(filepath)
-
-
-
-    
 
 
 

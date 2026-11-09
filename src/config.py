@@ -2,19 +2,19 @@ import os
 import re
 from pathlib import Path
 from datetime import datetime
-
 from dotenv import load_dotenv
 from sqlalchemy import URL
 
+# .env file handling
 ENV_PATH = Path(__file__).resolve().parents[1] / '.env'
 load_dotenv(ENV_PATH)
 
+# PSQL Info ------------------------------------------------------------------------------
 POSTGRES_HOST = os.getenv('POSTGRES_HOST', 'localhost')
 POSTGRES_PORT = os.getenv('POSTGRES_PORT', '5432')
 POSTGRES_DB = os.getenv('POSTGRES_DB')
 POSTGRES_USER = os.getenv('POSTGRES_USER')
 POSTGRES_PASSWORD = os.getenv('POSTGRES_PASSWORD')
-
 DATABASE_URL = URL.create(
     drivername='postgresql+psycopg',
     username=POSTGRES_USER,
@@ -24,7 +24,9 @@ DATABASE_URL = URL.create(
     database=POSTGRES_DB,
 )
 
+# Qualtrics info/config ----------------------------------------------------------------
 FALL_WBL_ID = 'SV_5AenseI24akQLY2'
+INTL_COLLAB_ID = 'SV_0TcKVVmbJ2pYWay'
 QUALTRICS_REQUEST_TIMEOUT = 30
 DROP_INCOMPLETE_RESPONSES = True
 DROP_TEST_RESPONSES = True
@@ -77,6 +79,7 @@ CHOICE_COLS = [
 ]
 
 
+# helper functions
 def normalize_export_tag(value: object) -> str:
     text = str(value).strip()
     text = re.sub(r'([a-z0-9])([A-Z])', r'\1_\2', text)
@@ -116,12 +119,24 @@ def monthly_directory(
     return directory
 
 
+# regex for qualtrics export tag validation
 QUESTION_RE = re.compile(
     r'^(?:q|qid)\d+(?:_\d+)?(?:_text)?$',
     re.IGNORECASE,
 )
 
-RAW_RESPONSE_DIR = 'data/raw/qualtrics/responses'
+
+# Google Forms Info --------------------------------------------------------------------------------
+SHEET_ID="19MvP-jl2oXl5VxwnsV5-fnbZ-9f2932RfU06yKX0TtE"
+FORM_IDS = {'final_semester_survey': '1uuXKQ2xCzbvwrPt_D2wCQfhA-7PZ9oBr67TvQ8vJJ-8',
+             'project_based_learning_reflection': '1pfYgGkzPPnU-4pzoYdo-ZlQCNkUqG8UMX2hUnBK3jho',
+             'employer_student_survey': '1iuxGbs-epSG2prllgEXDMJT6IMlpBt7DG3QXXRfiSZY',
+             'collaborator_survey': '1_aZ41QCjQvz2Ezv9c34JprYsz6F0bOfKdi6J87-8ahU',
+             'student_internship_survey': '1xzqGJcWWyJ72je-1FhoMBqDXVlz_ORZSVKaapGXGmhs'}
+
+
+# directories for data/logging
+RA98W_RESPONSE_DIR = 'data/raw/qualtrics/responses'
 RAW_METADATA_DIR = 'data/raw/qualtrics/metadata'
 PROCESSED_RESPONSE_DIR = 'data/processed/qualtrics/responses'
 PROCESSED_METADATA_DIR = 'data/processed/qualtrics/metadata'

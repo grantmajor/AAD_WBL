@@ -1,4 +1,4 @@
-from pipeline import run_pipeline
+from qualtrics_pipeline import run_pipeline
 from postgres_loader import ingest
 import argparse
 

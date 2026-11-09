@@ -1,6 +1,7 @@
 from google_auth_oauthlib.flow import InstalledAppFlow
 from googleapiclient.discovery import build
 from google.oauth2.credentials import Credentials
+from google.auth.transport.requests import Request
 from dotenv import load_dotenv
 import os
 from config import FORM_IDS, SHEET_ID
@@ -11,6 +12,7 @@ SCOPES =  ['https://www.googleapis.com/auth/spreadsheets.readonly',
            'https://www.googleapis.com/auth/forms.body.readonly',
            'https://www.googleapis.com/auth/forms.responses.readonly']
 CLIENT_SECRET_FILE = 'credentials.json'
+TOKEN_FILE = 'token.json'
 
 load_dotenv()
 spreadsheet_id = SHEET_ID
@@ -56,3 +58,10 @@ def get_sheet_values(service,spreadsheet_id: str, range_name: str) -> list[list[
     return results.get('values', [])
 
 
+
+creds = get_google_credentials()
+forms_service = get_forms_service(creds)
+sheets_service = get_sheets_service(creds)
+
+print(get_form_definition(forms_service, form_ids['final_semester_survey']))
+print(get_sheet_values(sheets_service, spreadsheet_id, RANGES['final_semester_survey']))

@@ -4,8 +4,8 @@ import json
 from pathlib import Path
 
 from qualtrics import get_survey_responses, get_survey_definition
-from metadata import export_metadata, extract_question_rows, get_survey_name
-from responses import clean_response_data, export_responses, log_data_quality
+from qualtrics_metadata import export_metadata, extract_question_rows, get_survey_name
+from qualtrics_responses import clean_response_data, export_responses, log_data_quality
 from config import (
     monthly_directory,
     DROP_INCOMPLETE_RESPONSES,
