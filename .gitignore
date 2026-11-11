@@ -7,3 +7,4 @@ docker-compose.yml
 src/__pycache__/
 src/helper.py
 credentials.json
+token.json
