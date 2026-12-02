@@ -5,3 +5,10 @@ notebooks/
 logs/
 docker-compose.yml
 src/__pycache__/
+src/helper.py
+credentials.json
+token.json
+.gitignore
+.gitlab-ci.yml
+.pytest_cache/
+.ipynb_checkpoints
