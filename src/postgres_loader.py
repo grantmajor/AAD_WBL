@@ -8,7 +8,7 @@ from typing import Any
 import pandas as pd
 from sqlalchemy import create_engine, text
 
-from config_v2 import DATABASE_URL, RESPONSE_SYSTEM_COLUMNS, canonical_choice_tag, choice_slug, parse_bool
+from config import DATABASE_URL, RESPONSE_SYSTEM_COLUMNS, canonical_choice_tag, choice_slug, parse_bool
 
 
 def nullable(value: Any) -> Any:

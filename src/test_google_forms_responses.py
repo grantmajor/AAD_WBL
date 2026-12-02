@@ -1,4 +1,4 @@
-from google_forms_responses_v2 import clean_response_data
+from google_forms_responses import clean_response_data
 
 
 def sample_question_rows() -> list[dict]:

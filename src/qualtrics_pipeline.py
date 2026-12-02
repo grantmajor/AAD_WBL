@@ -5,7 +5,7 @@ import json
 from datetime import datetime
 from typing import Any
 
-from config_v2 import (
+from config import (
     DROP_INCOMPLETE_RESPONSES,
     DROP_TEST_RESPONSES,
     LOG_ROOT,
@@ -15,9 +15,9 @@ from config_v2 import (
     build_output_path,
     survey_family_key,
 )
-from qualtrics_metadata_v2 import export_metadata, extract_choice_rows, extract_question_rows, get_survey_name
-from qualtrics_responses_v2 import clean_response_data, export_frame, log_data_quality
-from qualtrics_v2 import get_survey_definition, get_survey_responses
+from qualtrics_metadata import export_metadata, extract_choice_rows, extract_question_rows, get_survey_name
+from qualtrics_responses import clean_response_data, export_frame, log_data_quality
+from qualtrics import get_survey_definition, get_survey_responses
 
 
 def write_pipeline_log(payload: dict[str, Any], survey_id: str, run_time: datetime | None = None) -> str:

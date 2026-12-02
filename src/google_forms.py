@@ -8,7 +8,7 @@ from google.oauth2.credentials import Credentials
 from google_auth_oauthlib.flow import InstalledAppFlow
 from googleapiclient.discovery import build
 
-from config_v2 import FORM_IDS, GOOGLE_CLIENT_SECRET_FILE, GOOGLE_SHEET_RANGES, GOOGLE_TOKEN_FILE
+from config import FORM_IDS, GOOGLE_CLIENT_SECRET_FILE, GOOGLE_SHEET_RANGES, GOOGLE_TOKEN_FILE
 
 load_dotenv()
 

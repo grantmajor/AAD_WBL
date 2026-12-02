@@ -2,9 +2,9 @@ from __future__ import annotations
 
 import argparse
 
-from google_pipeline_v2 import run_google_pipeline
-from postgres_loader_v2 import ingest
-from qualtrics_pipeline_v2 import run_qualtrics_pipeline
+from google_pipeline import run_google_pipeline
+from postgres_loader import ingest
+from qualtrics_pipeline import run_qualtrics_pipeline
 
 
 def main() -> None:

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from sqlalchemy import create_engine, text
 
-from config_v2 import DATABASE_URL
+from config import DATABASE_URL
 
 
 def get_engine():

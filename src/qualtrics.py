@@ -7,7 +7,7 @@ import zipfile
 import pandas as pd
 import requests
 
-from config_v2 import (
+from config import (
     QUALTRICS_BASE_URL,
     QUALTRICS_CLIENT_ID,
     QUALTRICS_CLIENT_SECRET,

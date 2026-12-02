@@ -5,7 +5,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from config_v2 import TAG_REGISTRY_PATH, normalize_tag, survey_family_key
+from config import TAG_REGISTRY_PATH, normalize_tag, survey_family_key
 
 REGISTRY_COLUMNS = [
     "survey_family_key",

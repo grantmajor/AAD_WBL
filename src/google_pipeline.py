@@ -5,7 +5,7 @@ import json
 from datetime import datetime
 from typing import Any
 
-from config_v2 import (
+from config import (
     LOG_ROOT,
     PROCESSED_ROOT,
     RAW_ROOT,
@@ -15,7 +15,7 @@ from config_v2 import (
     env_str,
     survey_family_key,
 )
-from google_forms_v2 import (
+from google_forms import (
     RANGES,
     get_form_definition,
     get_forms_service,
@@ -23,8 +23,8 @@ from google_forms_v2 import (
     get_sheet_values,
     get_sheets_service,
 )
-from google_forms_metadata_v2 import export_metadata, extract_choice_rows, extract_question_rows, get_survey_id, get_survey_name
-from google_forms_responses_v2 import clean_response_data, export_frame, log_data_quality
+from google_forms_metadata import export_metadata, extract_choice_rows, extract_question_rows, get_survey_id, get_survey_name
+from google_forms_responses import clean_response_data, export_frame, log_data_quality
 
 
 def resolve_range_name(range_name: str | None = None, range_key: str | None = None) -> str:

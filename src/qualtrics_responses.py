@@ -6,7 +6,7 @@ from typing import Any
 
 import pandas as pd
 
-from config_v2 import (
+from config import (
     LOG_ROOT,
     PROCESSED_ROOT,
     QUALTRICS_SYSTEM_COLUMN_MAP,
@@ -17,7 +17,7 @@ from config_v2 import (
     normalize_tag,
     parse_bool,
 )
-from schema_v2 import HEADER_MAP_SCHEMA
+from schema import HEADER_MAP_SCHEMA
 
 
 def standardize_column_name(name: str) -> str:

@@ -6,7 +6,7 @@ from typing import Any
 
 import pandas as pd
 
-from config_v2 import (
+from config import (
     GOOGLE_SYSTEM_COLUMN_MAP,
     LOG_ROOT,
     PROCESSED_ROOT,
@@ -17,7 +17,7 @@ from config_v2 import (
     normalize_tag,
     parse_bool,
 )
-from schema_v2 import HEADER_MAP_SCHEMA
+from schema import HEADER_MAP_SCHEMA
 
 
 def pad_row(row: list[Any], width: int) -> list[Any]:

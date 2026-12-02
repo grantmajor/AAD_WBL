@@ -7,7 +7,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from config_v2 import (
+from config import (
     PROCESSED_ROOT,
     RAW_ROOT,
     SOURCE_QUALTRICS,
@@ -16,8 +16,8 @@ from config_v2 import (
     normalize_tag,
     survey_family_key,
 )
-from schema_v2 import CHOICE_SCHEMA, QUESTION_SCHEMA
-from tag_registry_v2 import load_registry, resolve_canonical_export_tag, save_registry
+from schema import CHOICE_SCHEMA, QUESTION_SCHEMA
+from tag_registry import load_registry, resolve_canonical_export_tag, save_registry
 
 
 def clean_text(value: Any) -> str:

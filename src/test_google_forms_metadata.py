@@ -1,7 +1,7 @@
 from datetime import datetime
 from pathlib import Path
 
-from google_forms_metadata_v2 import extract_choice_rows, extract_question_rows, export_metadata
+from google_forms_metadata import extract_choice_rows, extract_question_rows, export_metadata
 
 
 def sample_form_json() -> dict:
