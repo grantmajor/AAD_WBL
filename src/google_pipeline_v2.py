@@ -2,11 +2,19 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 from datetime import datetime
 from typing import Any
 
-from config_v2 import LOG_ROOT, PROCESSED_ROOT, RAW_ROOT, SHEET_ID, SOURCE_GOOGLE_FORMS, build_output_path, survey_family_key
+from config_v2 import (
+    LOG_ROOT,
+    PROCESSED_ROOT,
+    RAW_ROOT,
+    SHEET_ID,
+    SOURCE_GOOGLE_FORMS,
+    build_output_path,
+    env_str,
+    survey_family_key,
+)
 from google_forms_v2 import (
     RANGES,
     get_form_definition,
@@ -22,10 +30,11 @@ from google_forms_responses_v2 import clean_response_data, export_frame, log_dat
 def resolve_range_name(range_name: str | None = None, range_key: str | None = None) -> str:
     if range_name:
         return range_name
-    env_range = os.getenv("GOOGLE_SHEET_RANGE")
+    env_range = env_str("GOOGLE_SHEET_RANGE")
     if env_range:
         return env_range
-    selected_key = range_key or os.getenv("GOOGLE_SHEET_RANGE_KEY")
+
+    selected_key = range_key or env_str("GOOGLE_SHEET_RANGE_KEY")
     if selected_key:
         if selected_key not in RANGES:
             valid = ", ".join(sorted(RANGES))
@@ -57,8 +66,8 @@ def run_google_pipeline(
     run_time = run_time or datetime.now()
     started_at = run_time.isoformat()
 
-    form_id = form_id or os.getenv("FORM_ID")
-    spreadsheet_id = spreadsheet_id or os.getenv("SHEET_ID") or SHEET_ID
+    form_id = form_id or env_str("FORM_ID")
+    spreadsheet_id = spreadsheet_id or env_str("SHEET_ID") or SHEET_ID
     resolved_range = resolve_range_name(range_name=range_name, range_key=range_key)
 
     if not form_id:
