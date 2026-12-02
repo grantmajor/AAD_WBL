@@ -1,136 +1,157 @@
-# Environment Variables
+# Environment Variables Reference
 
-This document describes the variables currently present in `.env.example`, whether they are read by the uploaded Python code, and how they are used by the PostgreSQL/Metabase deployment.
+This document explains the variables in `.env.example` and how they configure the survey-data pipeline, PostgreSQL, Metabase, Google Forms, and Qualtrics.
 
-Use `.env.example` as a template for creating a local `.env` file. Do not commit real secrets, passwords, OAuth tokens, credential files, or other sensitive values.
+## Setup
 
-## Important current behavior
+1. Copy `.env.example` to `.env` in the project root:
 
-`config.py` currently uses `os.getenv("NAME", default)` directly. Therefore, a variable set to a blank value in `.env` is **not treated as unset**:
+   ```bash
+   cp .env.example .env
+   ```
 
-- `VAR=` loads as an empty string.
-- The empty string overrides the code default.
-- Numeric variables such as `POSTGRES_PORT=` or `QUALTRICS_REQUEST_TIMEOUT=` can fail when converted to `int` or `float`.
-- `TAG_REGISTRY_PATH=` becomes the current directory (`.`) rather than the documented default path.
-- Blank form IDs override the built-in form-ID defaults.
+2. Replace placeholders with values for your environment.
+3. Keep `.env` private and do not commit it to source control.
+4. Confirm that the referenced Google credential files and local data directories exist or can be created by the application.
 
-Until blank-as-unset handling is added to `config.py`, omit a variable from `.env` when you want its code default to apply. Do not leave it blank unless an empty value is intentional.
+The application loads `.env` through the centralized configuration module. Blank or whitespace-only values are treated as unset, so the application defaults are used when a variable is left empty.
 
-## Conventions
+> **Security:** Do not place Qualtrics secrets, Google OAuth credentials, database passwords, or other sensitive values in documentation, source control, or shared screenshots.
 
-- **Required** means required for the associated workflow or deployment component, not necessarily for every pipeline command.
-- **Secret** identifies credentials or passwords. IDs and paths are generally not secrets, although they may still be sensitive to the project.
-- **Python status** indicates whether the uploaded Python code reads the variable.
-- **Metabase status** indicates whether the variable is intended for the Metabase container/startup environment.
-- Quoted URL values are valid in `.env` files. Inline comments should remain outside the quoted value, as shown in `.env.example`.
+## Value conventions
 
-## Qualtrics variables
+- Paths may be absolute or relative.
+- Relative paths are resolved relative to the project directory.
+- Numeric values, such as ports, must contain only valid numbers.
+- URLs should include the complete path required by the API.
+- Quoting a value is optional for most simple values. Quotes are useful when a value contains spaces or special characters.
+- An empty assignment such as `VARIABLE=` is treated as unset by the application.
 
-| Variable | Required | Secret | Python status | Example | Description |
-|---|---:|---:|---|---|---|
-| `QUALTRICS_CLIENT_ID` | Yes for Qualtrics | No | Implemented | blank | OAuth client ID used to request Qualtrics access tokens. |
-| `QUALTRICS_CLIENT_SECRET` | Yes for Qualtrics | Yes | Implemented | blank | OAuth client secret paired with the client ID. |
-| `QUALTRICS_DATA_CENTER` | Yes for Qualtrics | No | Implemented | blank | Qualtrics data-center/tenant identifier, such as `iad1`. |
-| `QUALTRICS_BASE_URL` | Yes for Qualtrics | No | Implemented | `"https://~.qualtrics.com/API/v3/"` | Tenant-specific base URL for Qualtrics API calls. Replace `~` with the tenant-specific host portion. |
-| `QUALTRICS_TOKEN_URL` | Yes for Qualtrics | No | Implemented | `"https://~.qualtrics.com/oauth2/token"` | Tenant-specific OAuth2 token endpoint. Replace `~` with the tenant-specific host portion. |
+## Qualtrics
 
-The Python code also reads these optional Qualtrics settings, but they are **not currently listed in `.env.example`**:
+These variables allow the pipeline to authenticate with Qualtrics, request survey exports, and retrieve metadata and responses.
 
-- `QUALTRICS_REQUEST_TIMEOUT` — default `30` seconds
-- `QUALTRICS_EXPORT_POLL_SECONDS` — default `2.0` seconds
-- `QUALTRICS_EXPORT_MAX_POLLS` — default `120`
+| Variable | Required | Description |
+|---|---:|---|
+| `QUALTRICS_CLIENT_ID` | Yes | OAuth 2.0 client ID issued for the Qualtrics integration. |
+| `QUALTRICS_CLIENT_SECRET` | Yes | OAuth 2.0 client secret. Treat it as a password. |
+| `QUALTRICS_DATA_CENTER` | Yes | Qualtrics data-center identifier associated with the account, such as the value used in the account's Qualtrics API URLs. |
+| `QUALTRICS_BASE_URL` | Yes | Base URL for Qualtrics API v3 requests. The `~` placeholder is replaced with `QUALTRICS_DATA_CENTER` in the pipeline. Format: `https://~.qualtrics.com/API/v3/`. |
+| `QUALTRICS_TOKEN_URL` | Yes | OAuth 2.0 token endpoint for the same Qualtrics data center. Format: `https://~.qualtrics.com/oauth2/token`. |
 
-## Google variables
 
-| Variable | Required | Secret | Python status | Example | Description |
-|---|---:|---:|---|---|---|
-| `GOOGLE_CLIENT_SECRET_FILE` | Yes for Google OAuth | No* | Implemented | `/path/to/credentials.json` | Path to the Google OAuth client credentials file. The code default is `credentials.json`. |
-| `GOOGLE_TOKEN_FILE` | Yes after OAuth setup | No* | Implemented | `/path/to/token.json` | Path to the stored Google OAuth token file. The code default is `token.json`. |
-| `SHEET_ID` | Yes for Google Forms/Sheets workflows | No | Implemented | blank | Google Spreadsheet ID containing the survey data. |
-| `FORM_ID_FINAL_SEMESTER_SURVEY` | Yes for that survey | No | Implemented | blank | Google Form ID for the final semester survey. The code has a built-in fallback, but a deployment-specific value should be supplied. |
-| `FORM_ID_EMPLOYER_STUDENT_SURVEY` | Yes for that survey | No | Implemented | blank | Google Form ID for the employer-student survey. |
-| `FORM_ID_COLLABORATOR_SURVEY` | Yes for that survey | No | Implemented | blank | Google Form ID for the collaborator survey. |
-| `FORM_ID_STUDENT_INTERNSHIP_SURVEY` | Yes for that survey | No | Implemented | blank | Google Form ID for the student internship survey. |
-| `FORM_ID_PROJECT_BASED_LEARNING_REFLECTION` | Yes for that survey | No | Implemented | blank | Google Form ID for the project-based learning reflection survey. |
+The base URL and token URL must point to the same Qualtrics data center. The '~' placeholder is handled in the pipeline
 
-\* The file paths themselves are not secrets, but `credentials.json` and `token.json` contain sensitive OAuth material and must not be committed or shared.
+## Google OAuth and Sheets
 
-The Python code also reads these optional spreadsheet-range variables, but they are **not currently listed in `.env.example`**:
+The Google integration reads survey responses and metadata from Google Forms/Sheets using OAuth credentials.
 
-- `RANGE_FINAL_SEMESTER_SURVEY` — default `'Final Semester Survey'!A:ZZ`
-- `RANGE_PROJECT_BASED_LEARNING_REFLECTION` — default `'Project Based Learning Reflection'!A:ZZ`
-- `RANGE_EMPLOYER_STUDENT_SURVEY` — default `'Employer-Student Survey'!A:ZZ`
-- `RANGE_COLLABORATOR_SURVEY` — default `'Collaborator Survey'!A:ZZ`
-- `RANGE_STUDENT_INTERNSHIP_SURVEY` — default `'Student Internship Survey'!A:ZZ`
+| Variable | Required | Description |
+|---|---:|---|
+| `GOOGLE_CLIENT_SECRET_FILE` | Usually | Path to the downloaded Google OAuth client credentials file. The configured application default is `credentials.json` in the project directory when this variable is omitted. |
+| `GOOGLE_TOKEN_FILE` | Usually | Path where the generated Google OAuth token is stored. The configured application default is `token.json` in the project directory when this variable is omitted. |
+| `SHEET_ID` | Yes for Google Forms processing | ID of the Google Sheet containing the survey response data. This is the long identifier in the Google Sheets URL between `/d/` and `/edit`. |
 
-## PostgreSQL variables
+The Google account used during authorization must have access to the target spreadsheet and any forms needed by the pipeline. Credential and token files should remain private.
 
-| Variable | Required | Secret | Python status | Example | Description |
-|---|---:|---:|---|---|---|
-| `POSTGRES_HOST` | Yes for deployment | No | Implemented | `db-host` | PostgreSQL server hostname. Code default: `localhost`. |
-| `POSTGRES_PORT` | Yes for deployment | No | Implemented | `5432` | PostgreSQL server port. Code default: `5432`. |
-| `POSTGRES_DB` | Yes | No | Implemented | blank | Application database containing survey-platform data. |
-| `POSTGRES_USER` | Yes | No | Implemented | blank | PostgreSQL user used by the Python pipeline. Use a restricted application user. |
-| `POSTGRES_PASSWORD` | Yes | Yes | Implemented | blank | Password for `POSTGRES_USER`. |
+### Google Form IDs
 
-`config.py` uses these values to construct `DATABASE_URL`. The survey application database should be separate from Metabase's application metadata database, even if both databases run on the same PostgreSQL server.
+Each `FORM_ID_*` variable identifies one Google Form used by the pipeline. A form ID is the long identifier in the Google Form URL.
 
-## Metabase variables
+| Variable | Description |
+|---|---|
+| `FORM_ID_FINAL_SEMESTER_SURVEY` | Google Form ID for the final-semester survey. |
+| `FORM_ID_EMPLOYER_STUDENT_SURVEY` | Google Form ID for the employer-student survey. |
+| `FORM_ID_COLLABORATOR_SURVEY` | Google Form ID for the collaborator survey. |
+| `FORM_ID_STUDENT_INTERNSHIP_SURVEY` | Google Form ID for the student-internship survey. |
+| `FORM_ID_PROJECT_BASED_LEARNING_REFLECTION` | Google Form ID for the project-based-learning reflection survey. |
 
-| Variable | Required | Secret | Python status | Metabase status | Example | Description |
-|---|---:|---:|---|---|---|---|
-| `MB_DB_TYPE` | Yes for Metabase | No | Not read | Intended for Metabase | `postgres` | Database engine used for Metabase application metadata. |
-| `MB_DB_USER` | Yes for Metabase | No | Not read | Intended for Metabase | blank | PostgreSQL user for the Metabase application database. |
-| `MB_DB_PASS` | Yes for Metabase | Yes | Not read | Intended for Metabase | blank | Password for the Metabase application database user. |
-| `MB_DB_DBNAME` | Yes for Metabase | No | Not read | Intended for Metabase | `metabase_app` | PostgreSQL database where Metabase stores its own metadata. |
-| `MB_DB_HOST` | Yes for Metabase | No | Not read | Intended for Metabase | `db-host` | PostgreSQL server hostname used by Metabase. |
-| `MB_DB_PORT` | Yes for Metabase | No | Not read | Intended for Metabase | `5432` | PostgreSQL server port used by Metabase. |
+The configuration code currently defines application defaults for these form IDs, but setting them explicitly in `.env` is recommended for portability and deployment.
 
-These variables are normally supplied to the Metabase container, not to `config.py`. Do not rely on `.env` variable interpolation such as assigning `MB_DB_HOST=${POSTGRES_HOST}` unless the deployment platform explicitly supports it; use explicit values instead.
+## PostgreSQL
+
+These variables configure the PostgreSQL database used by the survey pipeline.
+
+| Variable | Required | Description |
+|---|---:|---|
+| `POSTGRES_HOST` | Yes | Hostname or service name where PostgreSQL is running. `localhost` is typical when the pipeline runs directly on the host; a Docker service name is typical when the pipeline runs inside the same Docker network. |
+| `POSTGRES_PORT` | Yes | PostgreSQL listening port. The standard value is `5432`. |
+| `POSTGRES_DB` | Yes | Name of the application database that stores survey data. |
+| `POSTGRES_USER` | Yes | PostgreSQL username used by the application. |
+| `POSTGRES_PASSWORD` | Yes | Password for `POSTGRES_USER`. |
+
+The configuration module builds the application's database connection from these variables. Other Python modules should use the centralized database configuration rather than reading these variables directly.
+
+## Metabase
+
+These variables configure Metabase's own application database. This database stores Metabase users, questions, dashboards, and internal settings; it is separate from the survey-data database unless intentionally configured otherwise.
+
+| Variable | Required | Description |
+|---|---:|---|
+| `MB_DB_TYPE` | Yes | Metabase application database type. For PostgreSQL, use `postgres`. |
+| `MB_DB_USER` | Yes | PostgreSQL username for the Metabase application database. |
+| `MB_DB_PASS` | Yes | Password for the Metabase application database user. |
+| `MB_DB_DBNAME` | Yes | Name of the Metabase application database. |
+| `MB_DB_HOST` | Yes | Hostname or Docker service name for the Metabase application database. |
+| `MB_DB_PORT` | Yes | Port for the Metabase application database, normally `5432`. |
+
+Metabase also needs a separate connection configured to the survey-data database so that dashboards can query pipeline results. The exact host, database, and credentials depend on whether Metabase and PostgreSQL run on the same machine, in Docker, or on an institutional server.
 
 ## Pipeline file locations
 
-| Variable | Required | Secret | Python status | Example | Description |
-|---|---:|---:|---|---|---|
-| `PIPELINE_DATA_ROOT` | No | No | Implemented | `data` | Base directory for generated pipeline files. Code default: `data`. The code derives `raw`, `processed`, `logs`, and `reference` beneath this directory. |
-| `PIPELINE_RAW_ROOT` | No | No | Not implemented | blank | Intended override for the raw-data directory. Currently present in `.env.example` but ignored by `config.py`. |
-| `PIPELINE_PROCESSED_ROOT` | No | No | Not implemented | blank | Intended override for the processed-data directory. Currently ignored by `config.py`. |
-| `PIPELINE_LOG_ROOT` | No | No | Not implemented | blank | Intended override for the log directory. Currently ignored by `config.py`. |
-| `PIPELINE_REFERENCE_ROOT` | No | No | Not implemented | blank | Intended override for the reference-data directory. Currently ignored by `config.py`. |
-| `TAG_REGISTRY_PATH` | No | No | Implemented | blank | Path to the survey tag registry CSV. Intended default: `<data root>/reference/survey_tag_registry.csv`. Because blank values currently override defaults, `TAG_REGISTRY_PATH=` currently resolves to the current directory rather than that intended default. |
+These variables control where downloaded files, processed files, logs, reference files, and the tag registry are stored.
 
-## Variables read by Python but missing from `.env.example`
-
-The following variables are read by `config.py` but are not currently represented in `.env.example`:
-
-| Variable | Code default | Description |
+| Variable | Required | Description |
 |---|---:|---|
-| `DROP_INCOMPLETE_RESPONSES` | `true` | Whether incomplete responses are excluded. |
-| `DROP_TEST_RESPONSES` | `true` | Whether test responses are excluded. |
-| `QUALTRICS_REQUEST_TIMEOUT` | `30` | Qualtrics request timeout in seconds. |
-| `QUALTRICS_EXPORT_POLL_SECONDS` | `2.0` | Delay between Qualtrics export-status polls. |
-| `QUALTRICS_EXPORT_MAX_POLLS` | `120` | Maximum number of Qualtrics export-status polls. |
-| `FALL_WBL_ID` | built-in survey ID | Survey ID used for the fall work-based-learning family override. |
-| `RANGE_FINAL_SEMESTER_SURVEY` | `'Final Semester Survey'!A:ZZ` | Google Sheet range for the final semester survey. |
-| `RANGE_PROJECT_BASED_LEARNING_REFLECTION` | `'Project Based Learning Reflection'!A:ZZ` | Google Sheet range for the project-based-learning reflection survey. |
-| `RANGE_EMPLOYER_STUDENT_SURVEY` | `'Employer-Student Survey'!A:ZZ` | Google Sheet range for the employer-student survey. |
-| `RANGE_COLLABORATOR_SURVEY` | `'Collaborator Survey'!A:ZZ` | Google Sheet range for the collaborator survey. |
-| `RANGE_STUDENT_INTERNSHIP_SURVEY` | `'Student Internship Survey'!A:ZZ` | Google Sheet range for the student internship survey. |
+| `PIPELINE_DATA_ROOT` | No | Base directory for pipeline-generated files. The application default is `../data`. |
+| `PIPELINE_RAW_ROOT` | No | Override for raw downloaded data. In the current configuration implementation, this variable is documented in the example but is not yet applied as an independent root unless the configuration code is updated to support it. |
+| `PIPELINE_PROCESSED_ROOT` | No | Override for processed data. See the note for `PIPELINE_RAW_ROOT`. |
+| `PIPELINE_LOG_ROOT` | No | Override for pipeline and quality logs. See the note for `PIPELINE_RAW_ROOT`. |
+| `PIPELINE_REFERENCE_ROOT` | No | Override for reference files. See the note for `PIPELINE_RAW_ROOT`. |
+| `TAG_REGISTRY_PATH` | No | Path to the survey tag registry. The configured default is `data/reference/survey_tag_registry.csv`. |
 
-`google_pipeline.py` also reads `FORM_ID`, `GOOGLE_SHEET_RANGE`, and `GOOGLE_SHEET_RANGE_KEY` in its standalone command-line workflow. These are runtime arguments/configuration values for that module and are not part of the current `.env.example`.
+When only `PIPELINE_DATA_ROOT` is set, the application organizes files beneath the following directories:
 
-## Recommended cleanup before deployment
+```text
+data/
+├── raw/
+├── processed/
+├── logs/
+└── reference/
+```
 
-1. Add blank-as-unset helper functions to `config.py` for strings, numbers, booleans, and paths.
-2. Decide whether the built-in Google Form ID fallbacks should remain. For deployment portability, explicit form IDs in `.env` are preferable.
-3. Either implement the four `PIPELINE_*_ROOT` override variables or remove them from `.env.example` until supported.
-4. Add the optional processing, Qualtrics timing, and Google range variables to `.env.example` if deployment operators should be able to configure them.
-5. Keep Metabase's application database and user separate from the survey application's database and user.
-6. Keep real `.env`, OAuth credential files, and database passwords outside version control.
+The pipeline further organizes files by source system, artifact type, and year/month. For example, raw Qualtrics responses may be stored beneath a path similar to:
 
-## Security notes
+```text
+data/raw/qualtrics/responses/YYYY/MM/
+```
 
-- Do not commit a real `.env` file.
-- Do not commit `credentials.json`, `token.json`, Qualtrics client secrets, or database passwords.
-- Restrict database users to the permissions required by their component.
-- Review Google Sheet IDs, Form IDs, survey IDs, and hostnames before publicly sharing project files; they are not passwords, but they can reveal internal system information.
+## Variables used by the code but missing from the supplied example
+
+The attached configuration code also defines the following environment variables. They are not included in the supplied `.env.example`:
+
+| Variable | Default | Purpose |
+|---|---:|---|
+| `DROP_INCOMPLETE_RESPONSES` | `true` | Controls whether incomplete responses are excluded. |
+| `DROP_TEST_RESPONSES` | `true` | Controls whether responses identified as test responses are excluded. |
+| `QUALTRICS_REQUEST_TIMEOUT` | `30` | Qualtrics HTTP request timeout in seconds. |
+| `QUALTRICS_EXPORT_POLL_SECONDS` | `2.0` | Seconds between Qualtrics export-status checks. |
+| `QUALTRICS_EXPORT_MAX_POLLS` | `120` | Maximum number of Qualtrics export-status checks. |
+| `FALL_WBL_ID` | Application-defined default | Qualtrics survey ID associated with the student-internship survey family. |
+
+These variables are optional when the defaults are appropriate.
+
+## Deployment checklist
+
+- [ ] `.env` is present in the project root and is excluded from version control.
+- [ ] Qualtrics OAuth credentials and URLs use the correct data center.
+- [ ] Google OAuth credential and token paths are valid and readable.
+- [ ] The Google account can access the target sheet and forms.
+- [ ] All required form IDs and the sheet ID are correct.
+- [ ] PostgreSQL is reachable at `POSTGRES_HOST:POSTGRES_PORT`.
+- [ ] The application database exists and the configured user has the required permissions.
+- [ ] The Metabase application database exists and is separate from the survey-data database when appropriate.
+- [ ] Metabase can reach the survey-data PostgreSQL database for dashboard queries.
+- [ ] Pipeline directories are writable by the account running the pipeline.
+- [ ] The tag registry path is correct or can be created.
+- [ ] No secrets are included in commits, logs, or shared documentation.
