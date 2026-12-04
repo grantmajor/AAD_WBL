@@ -15,7 +15,7 @@ except Exception:  # pragma: no cover
     URL = None
 
 
-ENV_PATH = Path(__file__).resolve().parent / ".env.local"
+ENV_PATH = Path(__file__).resolve().parent / ".env"
 if ENV_PATH.exists():
     load_dotenv(ENV_PATH)
 else:

@@ -15,3 +15,5 @@ token.json
 .ipynb_checkpoints
 .env.local
 docs/deployment.md
+db_backup/
+data/
