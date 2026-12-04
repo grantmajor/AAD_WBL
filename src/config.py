@@ -15,7 +15,7 @@ except Exception:  # pragma: no cover
     URL = None
 
 
-ENV_PATH = Path(__file__).resolve().parent / ".env"
+ENV_PATH = Path(__file__).resolve().parent / ".env.local"
 if ENV_PATH.exists():
     load_dotenv(ENV_PATH)
 else:
@@ -282,7 +282,6 @@ QUESTION_TAG_PATTERN = re.compile(r"^(?:q|qid)\d+(?:_\d+)?(?:_text)?$", re.IGNOR
 TAG_RE = re.compile(r"<[^>]+>")
 SPACE_RE = re.compile(r"\s+")
 NON_ALNUM_RE = re.compile(r"[^a-z0-9]+")
-
 
 # --------------------------------------------------------------------------------------
 # Functions
