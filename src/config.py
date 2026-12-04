@@ -21,10 +21,10 @@ if ENV_PATH.exists():
 else:
     load_dotenv()
 
+PROJECT_ROOT = Path(__file__).resolve().parent
+
 TRUE_VALUES = {"true", "1", "yes", "y"}
 FALSE_VALUES = {"false", "0", "no", "n"}
-
-_MISSING = object()
 
 
 def env_str(name: str, default: str | None = None) -> str | None:
@@ -90,9 +90,15 @@ def env_path(name: str, default: str | Path | None = None) -> Path | None:
     value = env_str(name)
 
     if value is None:
-        return Path(default) if default is not None else None
+        if default is None:
+            return None
+        value = str(default)
 
-    return Path(value)
+    path = Path(value).expanduser()
+    if not path.is_absolute():
+        path = PROJECT_ROOT / path
+
+    return path.resolve()
 
 # --------------------------------------------------------------------------------------
 # Database
@@ -256,27 +262,6 @@ for key, form_id in FORM_IDS.items():
 # --------------------------------------------------------------------------------------
 # Paths
 # --------------------------------------------------------------------------------------
-PROJECT_ROOT = Path(__file__).resolve().parent
-
-def env_path(name: str, default: str | Path) -> Path:
-    """
-    Read a path from the environment.
-
-    Relative paths are resolved relative to the project directory rather than the directory from which the command was ran.
-    """
-
-    raw_value = os.getenv(name)
-    value = raw_value.strip() if raw_value and raw_value.strip() else str(default)
-
-    path = Path(value).expanduser()
-    if not path.is_absolute():
-        path = PROJECT_ROOT / path
-
-    return path.resolve()
-
-GOOGLE_CLIENT_SECRET_FILE = env_path("GOOGLE_CLIENT_SECRET_FILE", PROJECT_ROOT / "credentials.json",)
-GOOGLE_TOKEN_FILE = env_path("GOOGLE_TOKEN_FILE", PROJECT_ROOT / "token.json",)
-
 DATA_ROOT = env_path("PIPELINE_DATA_ROOT", "data")
 RAW_ROOT = DATA_ROOT / "raw"
 PROCESSED_ROOT = DATA_ROOT / "processed"
