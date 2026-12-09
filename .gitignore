@@ -16,3 +16,6 @@ token.json
 docs/deployment.md
 db_backup/
 data/
+.env.test
+docker-compose.test.yml
+docker-compose.yml
