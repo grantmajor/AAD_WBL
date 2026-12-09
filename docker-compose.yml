@@ -1,0 +1,54 @@
+services:
+  postgres:
+    image: postgres@sha256:1a6ab3f5345eb6dbe04a1349529caabdb0ab09293a09590fad07b2246bfa4b54
+    container_name: aad_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-aad_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-aad_data_management}
+      PGDATA: /var/lib/postgresql/data
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    networks:
+      app_net:
+        aliases:
+          - postgres
+
+  metabase:
+    image: metabase/metabase@sha256:08b1ebc81765c42f936acd4a83db4178e403805f9c473650e974a2b70cf38d37
+    container_name: aad_metabase
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      MB_DB_TYPE: postgres
+      MB_DB_HOST: ${MB_DB_HOST:-postgres}
+      MB_DB_PORT: ${MB_DB_PORT:-5432}
+      MB_DB_DBNAME: ${MB_DB_DBNAME:-metabase}
+      MB_DB_USER: ${MB_DB_USER:-aad_user}
+      MB_DB_PASS: ${MB_DB_PASS}
+    ports:
+      - "${METABASE_PORT:-3000}:3000"
+    networks:
+      app_net:
+        aliases:
+          - metabase
+
+volumes:
+  postgres_data:
+    name: aad_aad_postgres_data
+
+networks:
+  app_net:
+    name: aad_default
+    driver: bridge
