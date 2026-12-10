@@ -37,7 +37,7 @@ There are two separate sign-ins, and a person needs both.
 1. **VT CAS plus the allowlist gate.** Every path on dev2, including `/api/*`, redirects to VT login when signed out. After CAS, the gate admits only VT PIDs on its allowlist. AAD IT maintains the allowlist; to add or remove someone, ask AAD IT.
 2. **Metabase's own login.** Passing CAS doesn't create a Metabase session. Each person signs in with their own Metabase email and password. Metabase v0.64 stores passwords in the `auth_identity` table, not on `core_user`. An empty password column on `core_user` doesn't mean the account has no password.
 
-User accounts are non-admin. A separate break-glass admin account exists for maintenance; AAD IT holds its credential. No mail transport is configured, so "forgot password" doesn't send anything. An admin has to reset passwords.
+Grant's account is a Metabase admin, since he maintains the dashboard. Other accounts are non-admin. A separate break-glass admin account exists for maintenance; AAD IT holds its credential. No mail transport is configured, so "forgot password" doesn't send anything. An admin has to reset passwords.
 
 ## How the exports were restored
 

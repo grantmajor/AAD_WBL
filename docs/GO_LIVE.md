@@ -12,7 +12,6 @@ dev2 runs a point-in-time snapshot of Grant's Dec 2026 exports behind VT CAS (se
 
 - **Session key.** Set `MB_SESSION_SECRET_KEY` so sessions are signed. Do it at a planned time, because it signs everyone out.
 - **Off-server backups.** Backups exist only on the server today. Copying them anywhere else needs the data owner's approval.
-- **Grant's role.** Grant is non-admin. If he maintains the dashboard, give him curate rights on its collection rather than admin.
 - **Dashboard cleanup.** Connect the Date filter to cards, and delete or restore the 11 cards that point to archived questions.
 - **Compose file.** Bring `docker-compose.production.yml` in line with [`deploy/dev2/compose.yaml`](../deploy/dev2/compose.yaml): the patched image pin, Metabase bound to loopback, a read-only data login, and separate owners for the app and data databases.
 - **Change log.** Record the deployment in AAD IT's server change log.
