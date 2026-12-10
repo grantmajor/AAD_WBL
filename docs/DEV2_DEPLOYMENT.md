@@ -7,10 +7,10 @@ For what has to happen before the site goes live, see [GO_LIVE.md](GO_LIVE.md).
 ## What's running
 
 ```
-browser -> VT CAS sign-in -> allowlist gate -> nginx (HTTPS) -> Metabase (loopback only) -> PostgreSQL (no published port)
+browser -> nginx (HTTPS) -> VT CAS sign-in + allowlist gate -> mb-signin (page loads) -> Metabase (loopback only) -> PostgreSQL (no published port)
 ```
 
-- Compose project `aad-wbl-orig` ([`deploy/dev2/compose.yaml`](../deploy/dev2/compose.yaml)), with two services, `db` and `metabase`.
+- Compose project `aad-wbl-orig` ([`deploy/dev2/compose.yaml`](../deploy/dev2/compose.yaml)), with three services: `db`, `metabase`, and `mb-signin` (see "Access and sign-in").
 - PostgreSQL 16.15, pinned to the same digest as `docker-compose.production.yml`.
 - Metabase v0.64.11.1, pinned by digest `004a3655…`. It replaced Grant's v0.64.1.5 (`08b1ebc8…`) on Dec 10, 2026 because that image shipped brotli-libs 1.2.0-r1 (CVE-2026-111497). The new image has brotli-libs 1.2.1-r0.
 - PostgreSQL publishes no port and sits on an internal Docker network with no route out. Metabase is the only other container on that network and publishes only on `127.0.0.1`. nginx proxies to that port.
@@ -30,14 +30,42 @@ The production compose file in this repo is not what runs on dev2.
 
 Grant should decide how to update that file. `deploy/dev2/compose.yaml` is the version that's tested.
 
-## Access
+## Access and sign-in
 
-There are two separate sign-ins, and a person needs both.
+People sign in once, with their VT login (CAS and Duo). They never see or type a Metabase password.
 
-1. **VT CAS plus the allowlist gate.** Every path on dev2, including `/api/*`, redirects to VT login when signed out. After CAS, the gate admits only VT PIDs on its allowlist. AAD IT maintains the allowlist; to add or remove someone, ask AAD IT.
-2. **Metabase's own login.** Passing CAS doesn't create a Metabase session. Each person signs in with their own Metabase email and password. Metabase v0.64 stores passwords in the `auth_identity` table, not on `core_user`. An empty password column on `core_user` doesn't mean the account has no password.
+```
+page load -> nginx -> mb-signin /_mb/check
+                         |- no VT session          -> VT login (CAS) -> back to the page
+                         |- VT session, no Metabase session -> /_mb/signin -> Metabase session cookie -> back to the page
+                         '- both valid             -> Metabase
+API calls, scripts, images -> VT login gate check -> Metabase
+```
 
-Grant's account is a Metabase admin, since he maintains the dashboard. Other accounts are non-admin. A separate break-glass admin account exists for maintenance; AAD IT holds its credential. No mail transport is configured, so "forgot password" doesn't send anything. An admin has to reset passwords.
+- **Who gets in** is decided in two places, and a person needs both:
+  1. the VT login gate's allowlist of PIDs (maintained by AAD IT), which decides who gets past VT login;
+  2. a Metabase account with a sign-in password file (`tools/signin_users.py`), which decides who gets into Metabase and with what role.
+- **mb-signin** ([`deploy/dev2/mb-signin/signin.py`](../deploy/dev2/mb-signin/signin.py)) exists because Metabase Open Source has no CAS or SAML login; those are paid features. It's about 200 lines of standard-library Python in its own container, listening on loopback only. nginx passes it the PID that the VT login gate confirmed (the browser can't supply that header; nginx overwrites it). It signs that person in to Metabase through Metabase's normal `/api/session` endpoint, using a random password stored in `secrets/signin/<pid>` that nobody sees, and hands Metabase's own session cookies to the browser.
+- **Page loads only.** nginx routes full page loads (`Sec-Fetch-Dest: document`, or `Accept: text/html`) through `/_mb/check`, which also checks whether the Metabase session is still valid. API calls go straight to Metabase after the VT login gate check. The nginx config is in [`deploy/dev2/nginx/`](../deploy/dev2/nginx/).
+- **Signing out.** `/_gate/logout` ends the VT session; the next page load goes to VT login. Metabase's own "Sign out" ends only the Metabase session; the next page load signs the person back in automatically.
+- **Roles.** Grant's account is a Metabase admin, since he maintains the dashboard. Other accounts are non-admin. A separate break-glass admin account exists for maintenance; AAD IT holds its credential.
+- **No password resets.** There are no Metabase passwords for people to forget. If a sign-in fails, `docker compose logs mb-signin` shows one line per attempt (`signin: <pid>: signed in`, `no dashboard account`, or `Metabase refused the sign-in`).
+- Metabase v0.64 stores passwords in the `auth_identity` table, not on `core_user`. An empty password column on `core_user` doesn't mean the account has no password.
+
+### Adding or removing a person (AAD IT, on the server)
+
+```
+python3 -I tools/signin_users.py . add PID FIRST LAST [--admin]   # Metabase account + sign-in
+python3 -I tools/signin_users.py . remove PID                       # deactivate + remove sign-in
+python3 -I tools/signin_users.py . rotate PID                       # new hidden password
+python3 -I tools/signin_users.py . list
+```
+
+Then add or remove the PID in the VT login gate's allowlist. Removing someone from the allowlist cuts off access at once, even if they still have a Metabase session cookie, because every request passes the gate first.
+
+### If mb-signin is down
+
+Page loads fail with an nginx error, because nginx can't ask whether the person is signed in. API calls from pages that are already open keep working. Restart it with `docker compose --profile app up -d --no-deps mb-signin`. To bypass it, restore the previous nginx config (people then see Metabase's own login form, and an admin would have to set them passwords).
 
 ## How the exports were restored
 

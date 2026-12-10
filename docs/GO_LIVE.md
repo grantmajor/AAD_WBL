@@ -14,6 +14,7 @@ dev2 runs a point-in-time snapshot of Grant's Dec 2026 exports behind VT CAS (se
 - **Off-server backups.** Backups exist only on the server today. Copying them anywhere else needs the data owner's approval.
 - **Dashboard cleanup.** Connect the Date filter to cards, and delete or restore the 11 cards that point to archived questions.
 - **Compose file.** Bring `docker-compose.production.yml` in line with [`deploy/dev2/compose.yaml`](../deploy/dev2/compose.yaml): the patched image pin, Metabase bound to loopback, a read-only data login, and separate owners for the app and data databases.
+- **Sign-in after Metabase updates.** mb-signin uses Metabase's `/api/session` endpoint and its session cookies. After each Metabase image update, sign in once through dev2 and check `docker compose logs mb-signin`.
 - **Change log.** Record the deployment in AAD IT's server change log.
 
 ## Refresh pipeline (next semester)

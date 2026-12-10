@@ -86,6 +86,36 @@ services:
     mem_limit: 2g
     logging: *logging
 
+  # Signs VT-authenticated people in to Metabase so they don't need a second
+  # password (docs/DEV2_DEPLOYMENT.md, "Sign-in"). Host networking so it can reach
+  # the VT login gate and Metabase on loopback; it listens on 127.0.0.1 only.
+  mb-signin:
+    image: python@sha256:7249d5587b78209a006dc4a3b5340678f84ea729239193aa559962cd8c1fce50   # python:3.13-slim
+    restart: unless-stopped
+    profiles: ["app"]
+    network_mode: host
+    user: "65534:65534"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    command: ["python3", "-I", "/app/signin.py"]
+    environment:
+      LISTEN: "127.0.0.1:${WBL_SIGNIN_PORT:?set WBL_SIGNIN_PORT in .env}"
+      MB_URL: "http://127.0.0.1:${WBL_ORIG_PORT}"
+      GATE_CHECK_URL: "http://127.0.0.1:${WBL_GATE_PORT:?set WBL_GATE_PORT in .env}/_gate/check"
+      PUBLIC_HOST: dev2.aad.vt.edu
+      SIGNIN_DIR: /run/signin
+    volumes:
+      - ./mb-signin/signin.py:/app/signin.py:ro
+      - ./secrets/signin:/run/signin:ro
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import os,urllib.request; urllib.request.urlopen('http://' + os.environ['LISTEN'] + '/_mb/health', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    mem_limit: 64m
+    logging: *logging
+
 secrets:
   pg_super_pw:
     file: ./secrets/pg_super_pw
